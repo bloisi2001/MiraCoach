@@ -25,7 +25,7 @@
   function aba() {
     const abas = document.querySelector(".hall-topnav .hall-tabs"); if (!abas || abas.querySelector(".mc-aba")) return;
     const b = document.createElement("button"); b.type = "button"; b.className = "hall-tab mc-aba"; b.textContent = "Coach"; b.title = "Voltar para o seu plano, estatísticas e coach";
-    b.addEventListener("click", (e) => { e.stopPropagation(); location.assign("/coach/"); }, true); abas.prepend(b);
+    b.addEventListener("click", (e) => { e.stopPropagation(); location.assign("/coach/"); }, true); (abas.querySelector(".hall-tab") || abas.lastChild)?.after(b); // depois da primeira: o trainer abre os treinos pela primeira aba
   }
   aba(); setInterval(aba, 800);
 })();

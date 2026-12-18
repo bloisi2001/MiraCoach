@@ -125,3 +125,8 @@ test("imagens: todo mapa, agente, elo e arma usados nas telas existem no trainer
   for (const a of ["Jett", "Raze", "KAY/O", "Killjoy", "Brimstone", "Omen", "Clove", "Vyse", "Tejo", "Waylay"]) { tem(img.agente(a)); tem(img.rosto(a)); }
   assert.equal(img.elo("Gold 2").nome, "Ouro 2"); assert.equal(img.elo("Unrated"), null);
 });
+test("idioma: toda descrição de treino aparece em português", () => {
+  const raiz = path.join(__dirname, "../../trainer"); if (!fs.existsSync(path.join(raiz, "scenarios"))) return;
+  const { traduzir } = require("../idioma.cjs"), oficial = JSON.parse(fs.readFileSync(path.join(raiz, "app/i18n/pt-BR.json"), "utf8"));
+  for (const f of fs.readdirSync(path.join(raiz, "scenarios")).filter((f) => f.endsWith(".json"))) { const d = JSON.parse(fs.readFileSync(path.join(raiz, "scenarios", f), "utf8")).item.description; if (d) assert.ok(oficial[d] || traduzir(d), d); }
+});

@@ -28,6 +28,10 @@ As chaves ficam cifradas pelo Windows em `dados/`. O coach também funciona sem 
 
 Dê acesso a este repositório ou mande um zip dele, **sem** as pastas `trainer/` e `dados/`. Cada pessoa baixa o trainer do repositório original e usa as próprias chaves.
 
+## O que muda no trainer
+
+O MiraCoach abre o trainer em português e tira os botões de doação da tela. O trainer é obra de unkwsr: se quiser apoiar o autor, o endereço está no [repositório original](https://github.com/unkwsr/open-aim).
+
 ## Para mexer no código
 
 - Plano e situação de cada fase: [PLANO-DE-DESENVOLVIMENTO.md](PLANO-DE-DESENVOLVIMENTO.md).

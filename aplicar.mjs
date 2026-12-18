@@ -1,4 +1,4 @@
-// Encaixa a plataforma no clone do trainer. Só muda 4 arquivos, e para se algum trecho não for o esperado.
+// Encaixa a plataforma no clone do trainer. Só muda 6 arquivos, e para se algum trecho não for o esperado.
 // Uso: node aplicar.mjs            (aplica; pode repetir)
 //      node aplicar.mjs --checar   (só confere)
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
@@ -19,6 +19,15 @@ const REGRAS = {
     ['    if (m.type === "result") {\n      if (m.runFile)', '    if (m.type === "result") {\n      try { require("../../plataforma/index.cjs").noElectron().resultadoNativo(m); } catch (err) { log(`miracoach: ${err.message}`); } /* miracoach */\n      if (m.runFile)'],
   ],
 };
+// Português como idioma inicial (uma vez; depois vale o que a pessoa escolher em Configurações > Idioma).
+REGRAS["main.js"].push(['const LANG_HEAD = `<script>(() => { let c = "en";\n', 'const LANG_HEAD = `<script>(() => { let c = "pt-BR"; /* miracoach */\ntry { if (!localStorage.getItem("mc-idioma-v1")) { localStorage.setItem("aim-ui-lang", "pt-BR"); localStorage.setItem("mc-idioma-v1", "1"); } } catch {}\n']);
+REGRAS["main.js"].push(['    langStrings.set(code, strings);', '    strings = require("../../plataforma/idioma.cjs").completar(code, strings); /* miracoach */\n    langStrings.set(code, strings);']);
+// Sem pedidos de doação. O crédito ao autor do trainer continua no README e em Ajustes.
+REGRAS["lobby-bar.js"] = [['    bar.prepend(supportLink);\n    perkCard(supportLink);\n', '    /* miracoach: sem botão de doação */\n']];
+REGRAS["leaderboards.js"] = [
+  ['const teaserHtml = () => `', 'const teaserHtml = () => ""; /* miracoach */ const teaserAntigo = () => `'],
+  ['Supporter</b>${esc(name)} supports openVaim on Ko-fi. Supporters get a coloured name, this badge and a title.<a href="${KOFI}" target="_blank" rel="noopener noreferrer">Buy me a Ko-fi ↗</a>`;', 'Supporter</b>${esc(name)}`; /* miracoach */'],
+];
 const JOGO = [
   ['const wt=up(G,Yn.value,zn);In();', 'const wt=up(G,Yn.value,zn);globalThis.__coachRound?.(wt,ge,zn,gt);/* miracoach */In();'],
   ['const wt=up(G,Yn.value,zn),pn=Gt.value?.workshop??null;', 'const wt=up(G,Yn.value,zn);globalThis.__coachRound?.(wt,ge,zn,gt);/* miracoach */const pn=Gt.value?.workshop??null;'],
