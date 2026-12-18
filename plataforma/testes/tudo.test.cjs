@@ -86,14 +86,15 @@ test("coach: uma chamada por pedido, formato, reserva e erros com o motivo certo
   const lento = await G.gerar({ chave: "x", dados, espera: 30, fetchImpl: (u, o) => new Promise((_, no) => { const t = setTimeout(() => {}, 5000); o.signal.addEventListener("abort", () => { clearTimeout(t); no(o.signal.reason); }); }) }); assert.match(lento.erro, /demorou/);
 });
 test("motor: só usa instalação completa", () => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), "mc-")); assert.equal(M.procurar(d), null);
-  fs.mkdirSync(path.join(d, "resources/native"), { recursive: true }); fs.writeFileSync(path.join(d, "resources/native/aimval-engine.exe"), ""); assert.equal(M.estado(M.procurar(d)).modo, "web");
-  fs.mkdirSync(path.join(d, "resources/native/assets-local/content"), { recursive: true }); assert.equal(M.estado(M.procurar(d)).modo, "nativo");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "mc-")), n = path.join(d, "resources/native"); assert.equal(M.examinar(d), null); assert.equal(M.estado(null).modo, "web");
+  fs.mkdirSync(path.join(n, "assets-local/a"), { recursive: true }); fs.writeFileSync(path.join(n, "aimval-engine.exe"), ""); fs.writeFileSync(path.join(n, "assets-local/a/um"), "");
+  assert.equal(M.estado(M.examinar(d)).modo, "web"); // baixou só uma parte
+  for (let i = 0; i < 4000; i++) fs.writeFileSync(path.join(n, "assets-local/a", String(i)), ""); assert.equal(M.estado(M.examinar(d)).modo, "nativo"); fs.rmSync(d, { recursive: true });
 });
 test("servidor: rodada, chaves, importação, idade e proteção", async (t) => {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "mc-")), cifra = { disponivel: () => true, fechar: (s) => Buffer.from(s).toString("hex"), abrir: (s) => Buffer.from(s, "hex").toString() };
   const vistos = []; let hora = AGORA;
-  const m = criar({ pasta, cifra, agora: () => hora, plataforma: "linux", fetchImpl: async (u, o) => { vistos.push([u, o.headers]); if (u.includes("/mmr/")) return { ok: true, status: 200, json: async () => ({ data: { current: { tier: { name: "Gold 2" }, rr: 54, last_change: -12 }, peak: { tier: { name: "Platinum 1" }, season: { short: "e9a1" } }, seasonal: [] } }) }; if (u.includes("/v1/account/")) return { ok: true, status: 200, json: async () => ({ data: { region: "br" } }) }; return { ok: true, status: 200, json: async () => ({ data: [partida("m1", quatro)] }) }; } });
+  const m = criar({ pasta, cifra, agora: () => hora, plataforma: "linux", fetchImpl: async (u, o) => { vistos.push([u, o.headers]); if (u.includes("/largeicon.png")) return { ok: true, status: 200, arrayBuffer: async () => Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 1]).buffer }; if (u.includes("/mmr/")) return { ok: true, status: 200, json: async () => ({ data: { current: { tier: { name: "Gold 2" }, rr: 54, last_change: -12 }, peak: { tier: { name: "Platinum 1" }, season: { short: "e9a1" } }, seasonal: [] } }) }; if (u.includes("/v1/account/")) return { ok: true, status: 200, json: async () => ({ data: { region: "br" } }) }; return { ok: true, status: 200, json: async () => ({ data: [partida("m1", quatro)] }) }; } });
   let porta; const s = http.createServer(async (q, r) => { if (!(await m.atender(q, r, porta))) r.writeHead(404).end("trainer"); }); await new Promise((ok) => s.listen(0, "127.0.0.1", ok)); porta = s.address().port; t.after(() => s.close());
   const ir = async (rota, b, h = { "X-MiraCoach": "1" }) => { const r = await fetch(`http://127.0.0.1:${porta}/coach/api/${rota}`, b ? { method: "POST", headers: h, body: JSON.stringify(b) } : {}); return [r.status, await r.json()]; };
   assert.equal((await ir("rodada", corpo("x"), {}))[0], 403);
@@ -104,9 +105,10 @@ test("servidor: rodada, chaves, importação, idade e proteção", async (t) => 
   assert.ok(!fs.readFileSync(path.join(pasta, "config.json"), "utf8").includes("chaveG"));
   await ir("config", { riotId: "eu#BR1" }); assert.equal((await ir("config", { riotId: "eua#BR1" }))[0], 200); // 3+ letras
   assert.match((await ir("analisar", {}))[1].erro, /18 anos/);
-  const [st, e] = await ir("estado"); assert.equal(st, 200); assert.equal(e.totalRodadas, 1); assert.equal(e.plano.itens[0].feitas, 1); assert.equal(e.motor.modo, "web");
+  const [st, e] = await ir("estado"); assert.equal(st, 200); assert.equal(e.totalRodadas, 1); assert.equal(e.plano.itens[0].feitas, 1);
   assert.match((await ir("importar", {}))[1].erro, /não consegui ler/); assert.match((await ir("estado"))[1].erroImportar, /não consegui ler/); assert.match(vistos[1][0], /v4\/matches\/br\/pc\/eua\/BR1\?size=10&start=0&mode=competitive/); assert.equal(vistos[0][1].Authorization, "HDEV-abc");
   const r = await fetch(`http://127.0.0.1:${porta}/coach/..%2findex.cjs`); assert.equal(r.status, 404); assert.equal(await (await fetch(`http://127.0.0.1:${porta}/aim`)).text(), "trainer");
+  assert.equal((await fetch(`http://127.0.0.1:${porta}/coach/elo/16.png`)).status, 200); assert.ok(fs.existsSync(path.join(pasta, "elos/16.png"))); assert.equal((await fetch(`http://127.0.0.1:${porta}/coach/elo/99.png`)).status, 404);
   await ir("apagar", {}); assert.equal((await ir("estado"))[1].totalRodadas, 0); assert.ok(!fs.existsSync(path.join(pasta, "config.json")));
 });
 test("importar: região da conta, sem ranqueada usa unrated, erros claros", async () => {
@@ -123,9 +125,9 @@ test("imagens: todo mapa, agente, elo e arma usados nas telas existem no trainer
   const raiz = path.join(__dirname, "../../trainer"); if (!fs.existsSync(path.join(raiz, "base"))) return;
   const { img, MAPA_ARQ, ELOS, ARMAS } = new Function("addEventListener", "HTMLImageElement", fs.readFileSync(path.join(__dirname, "../ui/imagens.js"), "utf8") + ";return { img, MAPA_ARQ, ELOS, ARMAS };")(() => {}, Object);
   const tem = (u) => assert.ok((u.startsWith("/studio/") ? [path.join(raiz, "app", u)] : [path.join(raiz, "app/site", u), path.join(raiz, "base", u)]).some((f) => fs.existsSync(f)), u);
-  for (const m of Object.keys(MAPA_ARQ)) tem(img.mapa(m)); for (const t of Object.values(C.TREINOS)) tem(img.treino(t.nome)); for (const r of Object.keys(ELOS)) tem(img.elo(r + " 1").src); for (const a of ARMAS) tem(img.arma(a));
+  for (const m of Object.keys(MAPA_ARQ)) tem(img.mapa(m)); for (const t of Object.values(C.TREINOS)) tem(img.treino(t.nome)); for (const r of Object.keys(ELOS)) tem(img.elo(r + " 1").reserva); for (const a of ARMAS) tem(img.arma(a));
   for (const a of ["Jett", "Raze", "KAY/O", "Killjoy", "Brimstone", "Omen", "Clove", "Vyse", "Tejo", "Waylay"]) { tem(img.agente(a)); tem(img.rosto(a)); }
-  assert.equal(img.elo("Gold 2").nome, "Ouro 2"); assert.equal(img.elo("Unrated"), null);
+  assert.equal(img.elo("Gold 2").nome, "Ouro 2"); assert.equal(img.elo("Unrated"), null); assert.equal(img.elo("Iron 1").src, "/coach/elo/3.png"); assert.equal(img.elo("Platinum 2").src, "/coach/elo/16.png"); assert.equal(img.elo("Immortal 3").src, "/coach/elo/26.png"); assert.equal(img.elo("Radiant").src, "/coach/elo/27.png");
 });
 test("idioma: toda descrição de treino aparece em português", () => {
   const raiz = path.join(__dirname, "../../trainer"); if (!fs.existsSync(path.join(raiz, "scenarios"))) return;

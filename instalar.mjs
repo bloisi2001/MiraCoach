@@ -1,6 +1,6 @@
-// Clona o trainer, encaixa a plataforma e instala o Electron. Pode rodar de novo sem problema.
-import fs from "node:fs"; import path from "node:path"; import { spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url"; import { createRequire } from "node:module";
-const raiz = path.dirname(fileURLToPath(import.meta.url)), app = path.join(raiz, "trainer", "app"), win = process.platform === "win32";
+// Clona o trainer, encaixa a plataforma, instala o Electron e baixa o motor 3D. Pode rodar de novo sem problema.
+import fs from "node:fs"; import path from "node:path"; import { spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url";
+const raiz = path.dirname(fileURLToPath(import.meta.url)), app = path.join(raiz, "trainer", "app");
 const parar = (t) => { console.error("\n" + t); process.exit(1); };
 // npm e npx são arquivos .cmd no Windows e precisam do cmd; os argumentos aqui são fixos.
 const rodar = (linha, pasta = raiz) => spawnSync(linha, { cwd: pasta, stdio: "inherit", shell: true }).status === 0;
@@ -21,6 +21,7 @@ console.log("Instalando o Electron.");
 if (!rodar("npm install --no-audit --no-fund", app) || !rodar("npx install-electron", app)) parar("A instalação do Electron falhou. Rode de novo.");
 if (spawnSync(process.execPath, ["--test", path.join("plataforma", "testes", "tudo.test.cjs")], { cwd: raiz }).status !== 0) console.warn("Aviso: um teste da plataforma falhou neste computador.");
 
-console.log("\nPronto. Abra com INICIAR.bat.");
-const motor = createRequire(import.meta.url)("./plataforma/core/motor.cjs").procurar();
-if (win && !motor?.pronto) console.log("Para usar o motor 3D novo, instale o openVaim e abra uma vez até baixar os mapas (cerca de 14 GB):\nhttps://github.com/unkwsr/open-aim/releases/download/v1.6.0/openVaim-Setup.exe");
+let motorOk = false;
+try { motorOk = await (await import("./plataforma/baixar-motor.mjs")).baixarMotor(); }
+catch (e) { console.warn(`\nO motor 3D não foi baixado: ${e.message}\nO MiraCoach abre assim mesmo, com o motor antigo. Rode o INSTALAR.bat de novo para continuar o download.`); }
+console.log(motorOk ? "\nTudo pronto. Abra com INICIAR.bat." : "\nInstalado sem o motor 3D novo. Abra com INICIAR.bat.");

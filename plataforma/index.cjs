@@ -110,6 +110,16 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
   }
   const json = (res, status, v) => { const b = Buffer.from(JSON.stringify(v)); res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Content-Length": b.length, "Cache-Control": "no-store" }); res.end(b); };
 
+  // Ícone por divisão: baixado uma vez da valorant-api.com (comunidade) e guardado neste PC.
+  async function iconeDoElo(id) {
+    if (id < 3 || id > 27) return null;
+    const arq = path.join(pasta, "elos", `${id}.png`); try { return fs.readFileSync(arq); } catch {}
+    try {
+      const r = await fetchImpl(`https://media.valorant-api.com/competitivetiers/03621f52-342b-cf4e-4f86-9350a49c6d04/${id}/largeicon.png`, { signal: AbortSignal.timeout(8000) }); if (!r.ok) return null;
+      const b = Buffer.from(await r.arrayBuffer()); if (b.length > 1e6 || b.subarray(0, 4).toString("hex") !== "89504e47") return null;
+      fs.mkdirSync(path.dirname(arq), { recursive: true }); fs.writeFileSync(arq, b); return b;
+    } catch { return null; }
+  }
   // Devolve true quando o pedido era da plataforma.
   async function atender(req, res, porta) {
     const caminho = req.url.split("?")[0];
@@ -125,6 +135,8 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
       catch (e) { json(res, 400, { erro: e.message || "Algo deu errado." }); }
       return true;
     }
+    const elo = /^\/coach\/elo\/(\d{1,2})\.png$/.exec(caminho);
+    if (elo) { const b = await iconeDoElo(Number(elo[1])); if (!b) { res.writeHead(404).end(); return true; } res.writeHead(200, { "Content-Type": "image/png", "Content-Length": b.length, "Cache-Control": "max-age=86400" }); res.end(b); return true; }
     const nome = caminho === "/coach/" ? "index.html" : caminho.slice(7);
     if (!/^[a-z-]+\.(html|js|css)$/.test(nome) || !fs.existsSync(path.join(UI, nome))) { res.writeHead(404).end(); return true; }
     const b = fs.readFileSync(path.join(UI, nome));

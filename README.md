@@ -5,13 +5,13 @@ Trainer de mira, tracker e coach em um app só, feito sobre o [openVaim 1.6.0](h
 ## Instalar (Windows 10 ou 11)
 
 1. Instale o [Git](https://git-scm.com) e o [Node.js LTS](https://nodejs.org).
-2. Baixe este repositório em um lugar com pelo menos 20 GB livres:
+2. Baixe este repositório em um lugar com pelo menos 25 GB livres:
 
    ```
    git clone https://github.com/bloisi2001/MiraCoach.git
    ```
 3. Dê dois cliques em `INSTALAR.bat`. Ele clona o trainer e encaixa a plataforma.
-4. Instale o [openVaim oficial 1.6.0](https://github.com/unkwsr/open-aim/releases/download/v1.6.0/openVaim-Setup.exe) e abra uma vez até ele baixar os mapas. O MiraCoach usa o motor 3D dele. Sem isso, as rodadas usam o motor antigo, que funciona, mas não mede se você atira andando.
+4. O mesmo script baixa o motor 3D e os mapas da release oficial do openVaim: cerca de 3,1 GB, que ocupam 16 GB em disco. Cada arquivo é conferido, e se a internet cair basta rodar de novo. Não é preciso instalar o openVaim.
 5. Abra com `INICIAR.bat`.
 
 ## Ligar o tracker e o coach
@@ -26,7 +26,7 @@ As chaves ficam cifradas pelo Windows em `dados/`. O coach também funciona sem 
 
 ## Passar para amigos
 
-Dê acesso a este repositório ou mande um zip dele, **sem** as pastas `trainer/` e `dados/`. Cada pessoa baixa o trainer do repositório original e usa as próprias chaves.
+Dê acesso a este repositório ou mande um zip dele, **sem** as pastas `trainer/`, `motor/` e `dados/`. Cada pessoa baixa o trainer do repositório original e usa as próprias chaves.
 
 ## O que muda no trainer
 
@@ -41,7 +41,7 @@ O MiraCoach abre o trainer em português e tira os botões de doação da tela. 
 ## Se algo falhar
 
 - **"O trecho esperado não está em..."**: apague a pasta `trainer` e rode `INSTALAR.bat` de novo.
-- **A rodada não abre**: veja em Ajustes se o motor 3D foi achado. O registro fica em `dados/trainer/AimTrainer/native-round.log`.
+- **A rodada não abre**: veja em Ajustes se o motor 3D está pronto. Se não estiver, rode `INSTALAR.bat` de novo. O registro fica em `dados/trainer/AimTrainer/native-round.log`.
 - **Porta em uso**: feche outra janela do MiraCoach.
 
 ## Avisos
