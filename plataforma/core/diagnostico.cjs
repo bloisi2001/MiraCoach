@@ -20,27 +20,56 @@ function detalheDaDica(h) {
   return HABILIDADES[h.id].dica;
 }
 
-// Hipóteses das partidas. Mecânica só vira "confirmado" quando o trainer mostra o mesmo.
+// Achados das partidas. A referência é a média do seu elo, medida nas suas partidas; sem amostra, um valor fixo.
+// Mecânica só vira "confirmado" quando o trainer mostra o mesmo.
 function achadosDasPartidas(p, n) {
   if (!p || p.partidas < 5) return [];
-  const saida = [], conf = p.partidas >= 15 ? "alta" : "média";
-  const h = (id) => n.habilidades[id];
+  const saida = [], conf = p.partidas >= 15 ? "alta" : "média", h = (id) => n.habilidades[id], lim = (v, a, b) => Math.min(b, Math.max(a, v));
   const cruzar = (ids) => { const com = ids.map(h).filter((x) => x.valor !== null && x.confianca !== "baixa"); return !com.length ? "precisa de teste" : com.some((x) => x.valor < x.meta) ? "confirmado" : "não é mecânica"; };
-  const por = (o) => saida.push({ origem: "partida", confianca: conf, ...o });
-  if (p.hs !== null && p.tiros >= 100 && p.hs < 20) por({ id: "partida_hs", habilidade: "mira", titulo: "Poucos tiros na cabeça", estado: cruzar(["mira"]), gravidade: (20 - p.hs) / 20 + 0.1,
-    evidencias: [{ nome: "tiros certos na cabeça", valor: p.hs, unidade: "%", referencia: 20, amostra: p.tiros, de: "tiros certos" }], oQueFazer: "Mantenha a mira na linha da cabeça enquanto anda, não só quando vê alguém.", treinos: HABILIDADES.mira.treinos });
+  const linha = (id) => p.comparacao?.linhas.find((l) => l.id === id), media = (id, fixo) => linha(id)?.elo ?? fixo, origemRef = p.comparacao?.doElo ? `média do ${p.comparacao.elo}` : p.comparacao ? "média das suas partidas" : "referência fixa";
+  // c = custo medido nos seus rounds: entra como evidência e define o peso
+  const por = ({ c, base = 0, ...o }) => { const caro = c && c.peso > 0; saida.push({ origem: "partida", confianca: conf, ...o, gravidade: caro ? lim(0.2 + c.peso / 10, 0.2, 1.2) : base, custo: caro ? c : null,
+    evidencias: [...o.evidencias, ...(caro ? [{ nome: "rounds vencidos quando você morre assim", valor: c.vitoriaCom, unidade: "%", amostra: c.vezes, de: "rounds" }, { nome: "rounds vencidos quando você morre de outro jeito", valor: c.vitoriaSem, unidade: "%", amostra: c.mortes - c.vezes, de: "rounds" }] : [])] }); };
+  const ev = (nome, valor, referencia, amostra, de, unidade = "%") => ({ nome, valor, unidade, referencia, refNome: origemRef, amostra, de });
+
+  const hsRef = media("hs", 20);
+  if (p.hs !== null && p.tiros >= 100 && p.hs < (linha("hs") ? hsRef * 0.88 : 20)) por({ id: "partida_hs", habilidade: "mira", titulo: "Poucos tiros na cabeça", estado: cruzar(["mira"]), base: lim((hsRef - p.hs) / hsRef + 0.1, 0.1, 0.7), evidencias: [ev("tiros certos na cabeça", p.hs, hsRef, p.tiros, "tiros certos")],
+    oQueFazer: "Mantenha a mira na linha da cabeça enquanto anda, não só quando vê alguém.", medir: "Porcentagem de tiros na cabeça nas próximas 10 partidas.", treinos: HABILIDADES.mira.treinos });
+  const adrRef = media("adr", null);
+  if (adrRef && p.adr < adrRef * 0.9) por({ id: "partida_adr", habilidade: null, titulo: "Causa pouco dano", estado: "confirmado", base: lim((adrRef - p.adr) / adrRef + 0.05, 0.1, 0.6), evidencias: [ev("dano por round", p.adr, adrRef, p.rounds, "rounds", "")],
+    oQueFazer: "Participe de mais duelos com um aliado por perto: entre logo depois do primeiro contato, em vez de esperar o round acabar.", medir: "ADR nas próximas 10 partidas.", treinos: [] });
+
   const geral = (() => { const t = Object.values(p.dist).reduce((a, d) => [a[0] + d.ganhos, a[1] + d.total], [0, 0]); return t[1] ? (t[0] / t[1]) * 100 : null; })();
   const distancia = (f, titulo, ids, fazer) => { const d = p.dist[f]; if (geral === null || d.total < 15 || d.pct > geral - 10) return;
-    por({ id: `partida_dist_${f}`, habilidade: ids[0], titulo, estado: cruzar(ids), gravidade: (geral - d.pct) / 50, evidencias: [{ nome: "duelos vencidos nessa distância", valor: d.pct, unidade: "%", referencia: Math.round(geral * 10) / 10, amostra: d.total, de: "duelos" }], oQueFazer: fazer, treinos: HABILIDADES[ids[0]].treinos }); };
+    por({ id: `partida_dist_${f}`, habilidade: ids[0], titulo, estado: cruzar(ids), base: lim((geral - d.pct) / 50, 0.1, 0.7), evidencias: [{ ...ev("duelos vencidos nessa distância", d.pct, Math.round(geral * 10) / 10, d.total, "duelos"), refNome: "seu geral" }], oQueFazer: fazer, medir: "Duelos vencidos nessa distância.", treinos: HABILIDADES[ids[0]].treinos }); };
   distancia("longa", "Perde duelos longos", ["flick", "primeiro"], "De longe, atire em toques ou rajadas curtas e espere a mira assentar.");
   distancia("curta", "Perde duelos curtos", ["tracking", "estabilidade"], "De perto, acompanhe o corpo do inimigo em vez de puxar e soltar.");
-  const pior = p.mapas.filter((m) => m.partidas >= 3 && MAPAS[m.nome]).sort((a, b) => b.fd / b.rounds - a.fd / a.rounds)[0];
-  if (p.fdAtaque !== null && p.fdAtaque >= 15) por({ id: "partida_fd_ataque", habilidade: "mira", titulo: "Morre primeiro no ataque", estado: cruzar(["mira", "primeiro"]), gravidade: p.fdAtaque / 50, mapa: pior?.nome,
-    evidencias: [{ nome: "rounds de ataque em que morreu primeiro", valor: p.fdAtaque, unidade: "%", referencia: 10, amostra: p.rounds, de: "rounds" }], oQueFazer: "Limpe um ângulo por vez e entre logo atrás de uma utilidade do time.", treinos: pior ? [MAPAS[pior.nome][0]] : HABILIDADES.mira.treinos });
-  if (p.fdDefesa !== null && p.fdDefesa >= 15) por({ id: "partida_fd_defesa", habilidade: "defesa", titulo: "Morre primeiro na defesa", estado: "precisa de teste", gravidade: p.fdDefesa / 50,
-    evidencias: [{ nome: "rounds de defesa em que morreu primeiro", valor: p.fdDefesa, unidade: "%", referencia: 10, amostra: p.rounds, de: "rounds" }], oQueFazer: "Depois do primeiro contato, recue e troque de ângulo.", treinos: ["ba57eaef9806416c", "bb7624010563ab6b"] });
-  if (p.isolado !== null && p.mortesComPosicao >= 20 && p.isolado >= 45) por({ id: "partida_isolado", habilidade: null, titulo: "Morre longe do time", estado: "não é mecânica", gravidade: p.isolado / 120,
-    evidencias: [{ nome: "mortes sem troca e sem aliado por perto", valor: p.isolado, unidade: "%", referencia: 45, amostra: p.mortesComPosicao, de: "mortes" }], oQueFazer: "Isso não se resolve no trainer. Antes de dar o peek, confira no minimapa se alguém consegue trocar você.", treinos: [] });
+
+  const fdRef = media("fdr", 10), limite = Math.max(13, fdRef + 4), pior = p.mapas.filter((m) => m.partidas >= 3 && MAPAS[m.nome]).sort((a, b) => b.fd / b.rounds - a.fd / a.rounds)[0];
+  const fdA = p.fdAtaque !== null && p.ataque.rounds >= 40 && p.fdAtaque >= limite, fdD = p.fdDefesa !== null && p.defesa.rounds >= 40 && p.fdDefesa >= limite;
+  if (fdA) por({ id: "partida_fd_ataque", habilidade: "mira", titulo: "Morre primeiro no ataque", estado: cruzar(["mira", "primeiro"]), c: p.custos.primeiro, base: p.fdAtaque / 50, mapa: pior?.nome, evidencias: [ev("rounds de ataque em que morreu primeiro", p.fdAtaque, fdRef, p.ataque.rounds, "rounds de ataque")],
+    oQueFazer: "Limpe um ângulo por vez e entre logo atrás de uma utilidade do time.", medir: "Rounds de ataque em que você morre primeiro.", treinos: pior ? [MAPAS[pior.nome][0]] : HABILIDADES.mira.treinos });
+  if (fdD) por({ id: "partida_fd_defesa", habilidade: "defesa", titulo: "Morre primeiro na defesa", estado: "precisa de teste", c: p.custos.primeiro, base: p.fdDefesa / 50, evidencias: [ev("rounds de defesa em que morreu primeiro", p.fdDefesa, fdRef, p.defesa.rounds, "rounds de defesa")],
+    oQueFazer: "Depois do primeiro contato, recue e troque de ângulo.", medir: "Rounds de defesa em que você morre primeiro.", treinos: ["ba57eaef9806416c", "bb7624010563ab6b"] });
+  const abRef = media("abertura", 50);
+  if (!fdA && !fdD && p.abertura !== null && p.fk + p.fd >= 20 && p.abertura < abRef - 8) por({ id: "partida_abertura", habilidade: "primeiro", titulo: "Perde o duelo de abertura", estado: cruzar(["primeiro", "mira"]), c: p.custos.primeiro, base: lim((abRef - p.abertura) / 50, 0.1, 0.6), evidencias: [ev("duelos de abertura vencidos", p.abertura, abRef, p.fk + p.fd, "duelos de abertura")],
+    oQueFazer: "Só procure o primeiro duelo com informação, utilidade ou um aliado pronto para trocar.", medir: "Duelos de abertura vencidos.", treinos: HABILIDADES.primeiro.treinos });
+  const naoMecanica = (o) => por({ habilidade: null, estado: "não é mecânica", treinos: [], ...o }), vanRef = media("vantagem", null), cedo = p.custos.cedo;
+  if (vanRef && p.mortes >= 60 && p.vantagem >= vanRef + 5) naoMecanica({ id: "partida_vantagem", titulo: "Morre com o time em vantagem", base: lim(0.25 + (p.vantagem - vanRef) / 30, 0.25, 0.8), evidencias: [ev("mortes com mais aliados vivos que inimigos", p.vantagem, vanRef, p.mortes, "mortes")],
+    oQueFazer: "Com um jogador a mais, pare de procurar kill. Junte com um aliado e faça o inimigo vir até vocês.", medir: "Parte das mortes que acontecem em vantagem." });
+  if (!fdA && !fdD && cedo && cedo.parte >= 33 && cedo.peso > 0) naoMecanica({ id: "partida_cedo", titulo: "Morre no começo do round", c: cedo, evidencias: [{ nome: "mortes nos primeiros 25 segundos", valor: cedo.parte, unidade: "%", amostra: cedo.mortes, de: "mortes" }],
+    oQueFazer: "Escolha um ângulo com saída e recue depois da primeira informação.", medir: "Parte das mortes nos primeiros 25 segundos." });
+  const trRef = media("trocado", null);
+  if (p.isolado !== null && p.mortesComPosicao >= 20 && p.isolado >= 45) naoMecanica({ id: "partida_isolado", titulo: "Morre longe do time", c: p.custos.isolado, base: p.isolado / 120, evidencias: [{ nome: "mortes sem troca e sem aliado por perto", valor: p.isolado, unidade: "%", amostra: p.mortesComPosicao, de: "mortes" }, ...(trRef ? [ev("mortes trocadas pelo time", p.trocado, trRef, p.mortes, "mortes")] : [])],
+    oQueFazer: "Antes de dar o peek, confira no minimapa se alguém consegue trocar você.", medir: "Mortes trocadas pelo time." });
+  else if (trRef && p.mortes >= 40 && p.trocado < trRef - 6) naoMecanica({ id: "partida_troca", titulo: "Suas mortes não são trocadas", base: lim((trRef - p.trocado) / 40, 0.1, 0.5), evidencias: [ev("mortes trocadas pelo time", p.trocado, trRef, p.mortes, "mortes")], oQueFazer: "Avise antes de entrar e ande no ritmo de um aliado, com um ou dois segundos de diferença.", medir: "Mortes trocadas pelo time." });
+  const at = p.ataque, de = p.defesa;
+  if (at.rounds >= 60 && de.rounds >= 60 && Math.abs(at.vitoria - de.vitoria) >= 15) { const a = at.vitoria < de.vitoria, f = a ? at : de, o = a ? de : at; naoMecanica({ id: a ? "partida_lado_ataque" : "partida_lado_defesa", titulo: a ? "Ataque bem mais fraco que a defesa" : "Defesa bem mais fraca que o ataque", estado: "indício", base: lim((o.vitoria - f.vitoria) / 60, 0.1, 0.45),
+    evidencias: [{ nome: `rounds vencidos ${a ? "no ataque" : "na defesa"}`, valor: f.vitoria, unidade: "%", referencia: o.vitoria, refNome: a ? "na defesa" : "no ataque", amostra: f.rounds, de: "rounds" }, { nome: `seu dano por round ${a ? "no ataque" : "na defesa"}`, valor: f.adr, unidade: "", referencia: o.adr, refNome: a ? "na defesa" : "no ataque" }],
+    oQueFazer: a ? "Tenha uma execução simples por mapa: onde entrar, que utilidade usar e onde segurar depois do plant." : "Combine com o time quem segura cada entrada e jogue o retake junto, em vez de morrer sozinho no site.", medir: `Rounds vencidos ${a ? "no ataque" : "na defesa"}.` }); }
+  const top = p.agentes[0];
+  if (p.partidas >= 10 && p.agentes.length >= 5 && top.partidas / p.partidas < 0.35) naoMecanica({ id: "partida_agentes", titulo: "Troca demais de agente", estado: "indício", base: 0.25, evidencias: [{ nome: "agentes diferentes", valor: p.agentes.length, unidade: "", amostra: p.partidas, de: "partidas" }, { nome: "partidas com o agente mais usado", valor: Math.round((top.partidas / p.partidas) * 100), unidade: "%" }],
+    oQueFazer: "Fique com dois agentes por algumas semanas. Assim sobra atenção para posicionamento e mira.", medir: "Partidas com os seus dois agentes principais." });
   return saida;
 }
 

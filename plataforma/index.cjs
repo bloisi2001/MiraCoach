@@ -14,9 +14,15 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
   if (achado?.pronto) Object.assign(process.env, { AIM_NATIVE_ROOT: achado.native, AIM_NATIVE_EXE: achado.exe, MIRACOACH_UPSTREAM: achado.resources });
   let nativo = null, importando = null, ocupado = false;
 
-  const listaPartidas = () => g.ler("partidas.json", []);
+  let cache = null; // as partidas guardam cada round; ler o arquivo a cada pedido seria lento
+  const todasAsPartidas = () => (cache ||= g.ler("partidas.json", []));
+  const gravarPartidas = (l) => { cache = l; g.gravar("partidas.json", l); };
+  const listaPartidas = () => todasAsPartidas().filter((m) => m.v === partidas.VERSAO); // o formato antigo não tem os rounds
+  const ehRanqueada = (m) => /competitive/i.test(m.filaId + m.fila);
+  const paraAnalise = () => { const l = listaPartidas(), r = l.filter(ehRanqueada); return (r.length >= 5 ? r : l).slice(0, 40); }; // as mais recentes valem mais
+  const publica = ({ rs, ref, armas, distancia, ...m }) => m;
   function painel() {
-    const rodadas = g.rodadas(), resumo = partidas.resumo(listaPartidas()), diag = diagnostico.diagnosticar(rodadas, resumo, agora());
+    const rodadas = g.rodadas(), resumo = partidas.resumo(paraAnalise(), config().elo?.tier), diag = diagnostico.diagnosticar(rodadas, resumo, agora());
     const dia = new Date(agora()).toDateString(); let plano = g.ler("plano.json", null);
     if (!plano || plano.dia !== dia || plano.tipo === "avaliacao") { plano = { dia, ...diagnostico.montarPlano(diag, rodadas, agora()) }; g.gravar("plano.json", plano); }
     else for (const i of plano.itens) i.feitas = Math.min(i.vezes, rodadas.filter((r) => r.codigo === i.codigo && new Date(r.em).toDateString() === dia).length);
@@ -27,7 +33,8 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
     return [...dias.values()].slice(-8).map((rs) => { const h = treino.notas(rs).habilidades; return { em: rs[0].em, valores: Object.fromEntries(Object.values(h).map((x) => [x.id, x.confianca === "baixa" && x.amostra < 8 && x.id !== "tracking" ? null : x.valor])) }; });
   }
   function relatorioAtual(p) {
-    const dados = coach.entrada(p.diag, p.plano, p.resumo), chaveCache = coach.impressao(dados), c = g.ler("coach.json", {});
+    const dados = coach.entrada(p.diag, p.plano, p.resumo, config().elo), chaveCache = coach.impressao(dados), c = g.ler("coach.json", {});
+    if (c.relatorio?.versao !== coach.VERSAO) delete c.relatorio;
     return { dados, chaveCache, guardado: c.relatorio || null, atual: c.relatorio?.chave === chaveCache };
   }
   const publico = () => { const c = config(); return { riotId: c.riotId || "", regiao: c.regiao || "br", adulto: !!c.adulto, temGemini: !!g.segredo("gemini"), temHenrik: !!g.segredo("henrik"), cifra: cifra.disponivel() }; };
@@ -36,9 +43,10 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
     "GET estado": () => {
       const p = painel(), rel = relatorioAtual(p);
       return { config: publico(), motor: motor.estado(achado), plano: p.plano, achados: p.diag.achados, notas: p.diag.notas, evolucao: evolucao(p.rodadas), resumo: p.resumo,
-        partidas: listaPartidas().slice(0, 20).map(({ id, armas, distancia, ...m }) => m), importadoEm: config().importadoEm || null, erroImportar: config().erroImportar || null,
+        partidas: listaPartidas().slice(0, 20).map(publica), totalPartidas: listaPartidas().length, elo: config().elo || null,
+        reimportar: !listaPartidas().length && todasAsPartidas().length > 0 && !!g.segredo("henrik") && !!config().riotId, importadoEm: config().importadoEm || null, erroImportar: config().erroImportar || null,
         rodadas: p.rodadas.slice(-12).reverse().map((r) => ({ em: r.em, nome: TREINOS[r.codigo]?.nome || r.nome, pontos: r.pontos, dica: treino.dicaDaRodada(r) })), totalRodadas: p.rodadas.length,
-        relatorio: rel.guardado || { ...coach.semIA(p.diag, p.plano), modelo: null }, relatorioAtual: !!rel.guardado && rel.atual,
+        relatorio: rel.guardado || { ...coach.semIA(p.diag, p.plano, p.resumo), modelo: null }, relatorioAtual: !!rel.guardado && rel.atual,
         treinos: Object.fromEntries(Object.entries(TREINOS).map(([k, v]) => [k, v.nome])) };
     },
     "POST rodada": (b) => {
@@ -50,23 +58,29 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
     },
     "POST config": (b) => {
       const m = {};
-      if (typeof b.riotId === "string") { const t = b.riotId.trim(); if (t && !/^[^#]{3,16}#[^#\s]{3,5}$/u.test(t)) throw new Error("Escreva o Riot ID como Nome#TAG."); m.riotId = t; m.erroImportar = null; if (t !== (config().riotId || "")) { g.gravar("partidas.json", []); m.importadoEm = null; } }
+      if (typeof b.riotId === "string") { const t = b.riotId.trim(); if (t && !/^[^#]{3,16}#[^#\s]{3,5}$/u.test(t)) throw new Error("Escreva o Riot ID como Nome#TAG."); m.riotId = t; m.erroImportar = null; if (t !== (config().riotId || "")) { gravarPartidas([]); m.importadoEm = null; m.elo = null; } }
       if (typeof b.regiao === "string") { if (!partidas.REGIOES.includes(b.regiao)) throw new Error("Região inválida."); m.regiao = b.regiao; }
       if (typeof b.adulto === "boolean") m.adulto = b.adulto;
       mudarConfig(m);
       for (const k of ["gemini", "henrik"]) if (typeof b[k] === "string") g.guardarSegredo(k, b[k].trim());
       return publico();
     },
-    "POST importar": async () => {
+    "POST estatisticas": (b) => {
+      const todas = listaPartidas(), l = partidas.filtrar(todas, { ultimas: Number(b.ultimas) || 0, mapa: String(b.mapa || ""), agente: String(b.agente || "") }), nomes = (k) => [...new Set(todas.map((m) => m[k]))].sort();
+      return { resumo: partidas.resumo(l, config().elo?.tier), partidas: l.slice(0, 60).map(publica), mapas: nomes("mapa"), agentes: nomes("agente"), total: todas.length };
+    },
+    "POST partida": (b) => { const m = listaPartidas().find((x) => x.id === b.id); if (!m) throw new Error("Partida não encontrada."); const { ref, ...resto } = m; return { ...resto, resumo: partidas.resumo([m], m.rank) }; },
+    "POST importar": async (b) => {
       const c = config(), chave = g.segredo("henrik");
       if (!c.riotId) throw new Error("Preencha o Riot ID em Ajustes.");
       if (!chave) throw new Error("Falta a chave do HenrikDev em Ajustes. Só o Riot ID não basta para ler as partidas.");
       importando ||= (async () => {
-        const [nome, tag] = c.riotId.split("#"), r = await partidas.buscar({ nome, tag, regiao: c.regiao || "br", chave, fetchImpl }), novas = r.partidas;
+        const [nome, tag] = c.riotId.split("#"), r = await partidas.buscar({ nome, tag, regiao: c.regiao || "br", chave, fetchImpl, ...(b.antigas ? { inicio: listaPartidas().filter(ehRanqueada).length, filas: ["competitive"] } : {}) }), novas = r.partidas;
+        if (b.antigas && !novas.length) throw new Error("A API não tem ranqueadas mais antigas desta conta.");
         if (!novas.length) throw new Error(r.recebidas ? `A API mandou ${r.recebidas} partidas, mas não consegui ler nenhuma. O formato da API pode ter mudado.` : "A API não tem partidas ranqueadas nem sem classificação recentes desta conta.");
-        const todas = new Map(listaPartidas().map((m) => [m.id, m])); const antes = todas.size; for (const m of novas) todas.set(m.id, m);
-        g.gravar("partidas.json", [...todas.values()].sort((a, b) => b.em - a.em).slice(0, 60)); mudarConfig({ importadoEm: agora(), regiao: r.regiao, erroImportar: null });
-        return { novas: todas.size - antes, total: Math.min(60, todas.size), fila: r.fila };
+        const todas = new Map(listaPartidas().map((m) => [m.id, m])); const elo = await partidas.buscarElo({ nome, tag, regiao: r.regiao, chave, fetchImpl }); const antes = todas.size; for (const m of novas) todas.set(m.id, m);
+        gravarPartidas([...todas.values()].sort((a, b) => b.em - a.em).slice(0, 200)); mudarConfig({ ...(elo ? { elo } : {}), importadoEm: agora(), regiao: r.regiao, erroImportar: null });
+        return { novas: todas.size - antes, total: Math.min(200, todas.size), fila: r.fila };
       })().catch((e) => { mudarConfig({ erroImportar: e.message }); throw e; }).finally(() => { importando = null; });
       return importando;
     },
@@ -75,7 +89,7 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
       if (atual) return { relatorio: guardado };
       podeUsarIA(); if (ocupado) throw new Error("O coach ainda está respondendo.");
       ocupado = true;
-      try { const r = await coach.gerar({ chave: g.segredo("gemini"), dados, fetchImpl }); if (!r.ok) throw new Error(r.erro); const rel = { ...r.saida, modelo: r.modelo, em: agora(), chave: chaveCache }; g.gravar("coach.json", { relatorio: rel }); return { relatorio: rel }; } finally { ocupado = false; }
+      try { const r = await coach.gerar({ chave: g.segredo("gemini"), dados, fetchImpl }); if (!r.ok) throw new Error(r.erro); const rel = { ...r.saida, modelo: r.modelo, em: agora(), chave: chaveCache, versao: coach.VERSAO }; g.gravar("coach.json", { relatorio: rel }); return { relatorio: rel }; } finally { ocupado = false; }
     },
     "POST perguntar": async (b) => {
       const pergunta = String(b.pergunta || "").trim().slice(0, 400); if (!pergunta) throw new Error("Escreva uma pergunta.");
@@ -84,7 +98,7 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
       try { const p = painel(), r = await coach.gerar({ chave: g.segredo("gemini"), dados: relatorioAtual(p).dados, pergunta, fetchImpl }); if (!r.ok) throw new Error(r.erro); return { resposta: r.saida.resposta, treinoIds: r.saida.treinoIds }; } finally { ocupado = false; }
     },
     "POST motor": async () => { const pastaMotor = await escolherPasta?.(); if (!pastaMotor) return { cancelado: true }; const m = motor.examinar(pastaMotor); if (!m) throw new Error("Essa pasta não tem o openVaim instalado."); mudarConfig({ pastaMotor }); achado = m; return { motor: motor.estado(m), reiniciar: true }; },
-    "POST apagar": () => { g.apagarTudo(); return { ok: true }; },
+    "POST apagar": () => { g.apagarTudo(); cache = null; return { ok: true }; },
   };
   function podeUsarIA() {
     if (!config().adulto) throw new Error("Confirme em Ajustes que você tem 18 anos ou mais. O Google exige isso para usar o Gemini.");

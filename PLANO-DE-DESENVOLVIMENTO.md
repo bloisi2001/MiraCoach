@@ -442,12 +442,15 @@ Sem datas, porque dependem de quantas horas por semana você terá. Só passe de
 - [x] KAST, ADR, ACS, % de cabeça, abertura, trocas, mortes isoladas, distância, mapa, agente e arma
 - [x] Diagnóstico que só confirma mecânica com prova do trainer
 - [ ] Importar partidas reais e conferir 5 delas com o Tracker.gg
-- [ ] Mapa de calor, round a round, economia e retakes
+- [x] Elo, RR, pico, filtros, round a round, economia, clutches, multikills e armas por round
+- [x] Média do seu elo e do próximo, calculada com os outros jogadores das suas partidas, sem guardar nomes
+- [ ] Mapa de calor e retakes
 
 ### Fase 4: coach e treino
 - [x] Gemini com resposta conferida e texto de reserva sem IA
 - [x] Plano do dia e subida de dificuldade na pré-mira
 - [x] Perguntas ao coach
+- [x] Análise ligada ao elo: veredito, causa provável, passos, o que ignorar e plano da semana
 - [ ] Testar com uma chave real do Gemini
 - [ ] Sugestão de sensibilidade
 - [ ] Uso por 5 a 10 amigos e ajuste das metas
