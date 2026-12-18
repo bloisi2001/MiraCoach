@@ -1,0 +1,45 @@
+# MiraCoach
+
+Trainer de mira, tracker e coach em um app só, feito sobre o [openVaim 1.6.0](https://github.com/unkwsr/open-aim).
+
+## Instalar (Windows 10 ou 11)
+
+1. Instale o [Git](https://git-scm.com) e o [Node.js LTS](https://nodejs.org).
+2. Baixe este repositório em um lugar com pelo menos 20 GB livres:
+
+   ```
+   git clone https://github.com/bloisi2001/MiraCoach.git
+   ```
+3. Dê dois cliques em `INSTALAR.bat`. Ele clona o trainer e encaixa a plataforma.
+4. Instale o [openVaim oficial 1.6.0](https://github.com/unkwsr/open-aim/releases/download/v1.6.0/openVaim-Setup.exe) e abra uma vez até ele baixar os mapas. O MiraCoach usa o motor 3D dele. Sem isso, as rodadas usam o motor antigo, que funciona, mas não mede se você atira andando.
+5. Abra com `INICIAR.bat`.
+
+## Ligar o tracker e o coach
+
+Em **Ajustes**:
+
+- **Riot ID** no formato `Nome#TAG` e a região.
+- **Chave do HenrikDev**, para importar partidas. É uma API não oficial: entre no [Discord deles](https://discord.com/invite/X3GaVkX2YN), verifique-se e peça a "VALORANT (Basic Key)" no canal `#get-a-key`.
+- **Chave do Gemini**, criada em https://aistudio.google.com. Só para maiores de 18 anos, por regra do Google. No plano grátis, o Google pode usar o que é enviado para melhorar os produtos dele.
+
+As chaves ficam cifradas pelo Windows em `dados/`. O coach também funciona sem Gemini, com o texto das regras.
+
+## Passar para amigos
+
+Dê acesso a este repositório ou mande um zip dele, **sem** as pastas `trainer/` e `dados/`. Cada pessoa baixa o trainer do repositório original e usa as próprias chaves.
+
+## Para mexer no código
+
+- Plano e situação de cada fase: [PLANO-DE-DESENVOLVIMENTO.md](PLANO-DE-DESENVOLVIMENTO.md).
+- Testes: `node --test plataforma/testes/tudo.test.cjs`.
+- Conferir o encaixe no trainer: `node aplicar.mjs --checar`.
+
+## Se algo falhar
+
+- **"O trecho esperado não está em..."**: apague a pasta `trainer` e rode `INSTALAR.bat` de novo.
+- **A rodada não abre**: veja em Ajustes se o motor 3D foi achado. O registro fica em `dados/trainer/AimTrainer/native-round.log`.
+- **Porta em uso**: feche outra janela do MiraCoach.
+
+## Avisos
+
+Projeto de fã. A Riot Games não endossa nem patrocina este projeto. VALORANT, mapas e artes pertencem à Riot Games. O código do trainer é MIT, de unkwsr; essa licença não cobre os arquivos do jogo.

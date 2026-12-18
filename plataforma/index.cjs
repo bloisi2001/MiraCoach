@@ -1,0 +1,128 @@
+// MiraCoach: encaixa tracker, coach e telas dentro do trainer. Quem chama é trainer/app/main.js (ver aplicar.mjs).
+"use strict";
+const fs = require("node:fs"), path = require("node:path");
+const treino = require("./core/treino.cjs"), partidas = require("./core/partidas.cjs"), diagnostico = require("./core/diagnostico.cjs");
+const coach = require("./core/coach.cjs"), motor = require("./core/motor.cjs"), { TREINOS } = require("./core/catalogo.cjs");
+const UI = path.join(__dirname, "ui");
+const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
+
+function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), agora = () => Date.now(), escolherPasta, plataforma }) {
+  const g = require("./core/guarda.cjs").criar(pasta, cifra);
+  const config = () => g.ler("config.json", {});
+  const mudarConfig = (m) => g.gravar("config.json", { ...config(), ...m });
+  let achado = motor.procurar(config().pastaMotor, { plataforma });
+  if (achado?.pronto) Object.assign(process.env, { AIM_NATIVE_ROOT: achado.native, AIM_NATIVE_EXE: achado.exe, MIRACOACH_UPSTREAM: achado.resources });
+  let nativo = null, importando = null, ocupado = false;
+
+  const listaPartidas = () => g.ler("partidas.json", []);
+  function painel() {
+    const rodadas = g.rodadas(), resumo = partidas.resumo(listaPartidas()), diag = diagnostico.diagnosticar(rodadas, resumo, agora());
+    const dia = new Date(agora()).toDateString(); let plano = g.ler("plano.json", null);
+    if (!plano || plano.dia !== dia || plano.tipo === "avaliacao") { plano = { dia, ...diagnostico.montarPlano(diag, rodadas, agora()) }; g.gravar("plano.json", plano); }
+    else for (const i of plano.itens) i.feitas = Math.min(i.vezes, rodadas.filter((r) => r.codigo === i.codigo && new Date(r.em).toDateString() === dia).length);
+    return { rodadas, resumo, diag, plano };
+  }
+  function evolucao(rodadas) { // últimos 8 dias com treino
+    const dias = new Map(); for (const r of rodadas) { const d = new Date(r.em).toDateString(); if (!dias.has(d)) dias.set(d, []); dias.get(d).push(r); }
+    return [...dias.values()].slice(-8).map((rs) => { const h = treino.notas(rs).habilidades; return { em: rs[0].em, valores: Object.fromEntries(Object.values(h).map((x) => [x.id, x.confianca === "baixa" && x.amostra < 8 && x.id !== "tracking" ? null : x.valor])) }; });
+  }
+  function relatorioAtual(p) {
+    const dados = coach.entrada(p.diag, p.plano, p.resumo), chaveCache = coach.impressao(dados), c = g.ler("coach.json", {});
+    return { dados, chaveCache, guardado: c.relatorio || null, atual: c.relatorio?.chave === chaveCache };
+  }
+  const publico = () => { const c = config(); return { riotId: c.riotId || "", regiao: c.regiao || "br", adulto: !!c.adulto, temGemini: !!g.segredo("gemini"), temHenrik: !!g.segredo("henrik"), cifra: cifra.disponivel() }; };
+
+  const rotas = {
+    "GET estado": () => {
+      const p = painel(), rel = relatorioAtual(p);
+      return { config: publico(), motor: motor.estado(achado), plano: p.plano, achados: p.diag.achados, notas: p.diag.notas, evolucao: evolucao(p.rodadas), resumo: p.resumo,
+        partidas: listaPartidas().slice(0, 20).map(({ id, armas, distancia, ...m }) => m), importadoEm: g.ler("config.json", {}).importadoEm || null,
+        rodadas: p.rodadas.slice(-12).reverse().map((r) => ({ em: r.em, nome: TREINOS[r.codigo]?.nome || r.nome, pontos: r.pontos, dica: treino.dicaDaRodada(r) })), totalRodadas: p.rodadas.length,
+        relatorio: rel.guardado || { ...coach.semIA(p.diag, p.plano), modelo: null }, relatorioAtual: !!rel.guardado && rel.atual,
+        treinos: Object.fromEntries(Object.entries(TREINOS).map(([k, v]) => [k, v.nome])) };
+    },
+    "POST rodada": (b) => {
+      const n = nativo && agora() - nativo.em < 20000 ? nativo : null; nativo = null;
+      if (n?.assistida) return { ignorada: true }; // replay de outra pessoa não conta
+      const r = treino.rodada(b, n?.tiros || null, agora()); if (!r) return { ignorada: true };
+      const antes = g.rodadas().filter((x) => x.codigo === r.codigo && x.codigo); g.novaRodada(r);
+      return { dica: treino.dicaDaRodada(r), recorde: antes.length ? r.pontos > Math.max(...antes.map((x) => x.pontos)) : false };
+    },
+    "POST config": (b) => {
+      const m = {};
+      if (typeof b.riotId === "string") { const t = b.riotId.trim(); if (t && !/^[^#]{3,16}#[^#\s]{3,5}$/u.test(t)) throw new Error("Escreva o Riot ID como Nome#TAG."); m.riotId = t; if (t !== (config().riotId || "")) { g.gravar("partidas.json", []); m.importadoEm = null; } }
+      if (typeof b.regiao === "string") { if (!partidas.REGIOES.includes(b.regiao)) throw new Error("Região inválida."); m.regiao = b.regiao; }
+      if (typeof b.adulto === "boolean") m.adulto = b.adulto;
+      mudarConfig(m);
+      for (const k of ["gemini", "henrik"]) if (typeof b[k] === "string") g.guardarSegredo(k, b[k].trim());
+      return publico();
+    },
+    "POST importar": async () => {
+      const c = config(), chave = g.segredo("henrik");
+      if (!c.riotId || !chave) throw new Error("Preencha o Riot ID e a chave do HenrikDev em Ajustes.");
+      importando ||= (async () => {
+        const [nome, tag] = c.riotId.split("#"), novas = await partidas.buscar({ nome, tag, regiao: c.regiao || "br", chave, fetchImpl });
+        const todas = new Map(listaPartidas().map((m) => [m.id, m])); const antes = todas.size; for (const m of novas) todas.set(m.id, m);
+        g.gravar("partidas.json", [...todas.values()].sort((a, b) => b.em - a.em).slice(0, 60)); mudarConfig({ importadoEm: agora() });
+        return { novas: todas.size - antes, total: Math.min(60, todas.size) };
+      })().finally(() => { importando = null; });
+      return importando;
+    },
+    "POST analisar": async () => {
+      const p = painel(), { dados, chaveCache, guardado, atual } = relatorioAtual(p);
+      if (atual) return { relatorio: guardado };
+      podeUsarIA(); if (ocupado) throw new Error("O coach ainda está respondendo.");
+      ocupado = true;
+      try { const r = await coach.gerar({ chave: g.segredo("gemini"), dados, fetchImpl }); if (!r.ok) throw new Error(r.erro); const rel = { ...r.saida, modelo: r.modelo, em: agora(), chave: chaveCache }; g.gravar("coach.json", { relatorio: rel }); return { relatorio: rel }; } finally { ocupado = false; }
+    },
+    "POST perguntar": async (b) => {
+      const pergunta = String(b.pergunta || "").trim().slice(0, 400); if (!pergunta) throw new Error("Escreva uma pergunta.");
+      podeUsarIA(); if (ocupado) throw new Error("O coach ainda está respondendo.");
+      ocupado = true;
+      try { const p = painel(), r = await coach.gerar({ chave: g.segredo("gemini"), dados: relatorioAtual(p).dados, pergunta, fetchImpl }); if (!r.ok) throw new Error(r.erro); return { resposta: r.saida.resposta, treinoIds: r.saida.treinoIds }; } finally { ocupado = false; }
+    },
+    "POST motor": async () => { const pastaMotor = await escolherPasta?.(); if (!pastaMotor) return { cancelado: true }; const m = motor.examinar(pastaMotor); if (!m) throw new Error("Essa pasta não tem o openVaim instalado."); mudarConfig({ pastaMotor }); achado = m; return { motor: motor.estado(m), reiniciar: true }; },
+    "POST apagar": () => { g.apagarTudo(); return { ok: true }; },
+  };
+  function podeUsarIA() {
+    if (!config().adulto) throw new Error("Confirme em Ajustes que você tem 18 anos ou mais. O Google exige isso para usar o Gemini.");
+    if (!g.segredo("gemini")) throw new Error("Coloque sua chave do Gemini em Ajustes.");
+  }
+
+  function lerCorpo(req, limite = 4 * 1024 * 1024) {
+    return new Promise((ok) => { let n = 0; const p = []; req.on("data", (c) => { n += c.length; if (n > limite) { req.destroy(); ok(null); return; } p.push(c); }); req.on("end", () => { try { ok(JSON.parse(Buffer.concat(p).toString("utf8") || "{}")); } catch { ok(null); } }); req.on("error", () => ok(null)); });
+  }
+  const json = (res, status, v) => { const b = Buffer.from(JSON.stringify(v)); res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Content-Length": b.length, "Cache-Control": "no-store" }); res.end(b); };
+
+  // Devolve true quando o pedido era da plataforma.
+  async function atender(req, res, porta) {
+    const caminho = req.url.split("?")[0];
+    if (caminho !== "/coach" && !caminho.startsWith("/coach/")) return false;
+    const host = String(req.headers.host || "").toLowerCase();
+    if (host !== `localhost:${porta}` && host !== `127.0.0.1:${porta}`) { res.writeHead(403).end(); return true; }
+    if (caminho === "/coach") { res.writeHead(302, { Location: "/coach/" }).end(); return true; }
+    if (caminho.startsWith("/coach/api/")) {
+      const rota = rotas[`${req.method} ${caminho.slice(11)}`];
+      if (!rota) { json(res, 404, { erro: "Não existe." }); return true; }
+      if (req.method === "POST" && req.headers["x-miracoach"] !== "1") { json(res, 403, { erro: "Pedido recusado." }); return true; } // outro site não consegue mandar este cabeçalho
+      try { const b = req.method === "POST" ? await lerCorpo(req) : {}; if (!b || typeof b !== "object") { json(res, 400, { erro: "Dados inválidos." }); return true; } json(res, 200, await rota(b)); }
+      catch (e) { json(res, 400, { erro: e.message || "Algo deu errado." }); }
+      return true;
+    }
+    const nome = caminho === "/coach/" ? "index.html" : caminho.slice(7);
+    if (!/^[a-z-]+\.(html|js|css)$/.test(nome) || !fs.existsSync(path.join(UI, nome))) { res.writeHead(404).end(); return true; }
+    const b = fs.readFileSync(path.join(UI, nome));
+    res.writeHead(200, { "Content-Type": TIPOS[path.extname(nome)], "Content-Length": b.length, "Cache-Control": "no-cache" }); res.end(b); return true;
+  }
+  return { atender, scriptDoLobby: fs.readFileSync(path.join(UI, "lobby.js"), "utf8"), resultadoNativo: (m) => { nativo = { em: agora(), tiros: m.shootingErrors, assistida: !!m.watch }; } };
+}
+
+let unico = null;
+function noElectron() {
+  if (unico) return unico;
+  const { safeStorage, dialog, BrowserWindow } = require("electron");
+  const cifra = { disponivel: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } }, fechar: (t) => safeStorage.encryptString(t).toString("base64"), abrir: (t) => safeStorage.decryptString(Buffer.from(t, "base64")) };
+  return (unico = criar({ pasta: process.env.MIRACOACH_DADOS || path.join(__dirname, "..", "dados", "coach"), cifra,
+    escolherPasta: async () => { const r = await dialog.showOpenDialog(BrowserWindow.getAllWindows()[0], { title: "Pasta onde o openVaim está instalado", properties: ["openDirectory"] }); return r.canceled ? null : r.filePaths[0]; } }));
+}
+module.exports = { criar, noElectron };

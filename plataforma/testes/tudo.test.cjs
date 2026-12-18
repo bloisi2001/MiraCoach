@@ -1,0 +1,100 @@
+"use strict";
+const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), os = require("node:os"), path = require("node:path"), http = require("node:http");
+const C = require("../core/catalogo.cjs"), T = require("../core/treino.cjs"), P = require("../core/partidas.cjs"), D = require("../core/diagnostico.cjs"), G = require("../core/coach.cjs"), M = require("../core/motor.cjs");
+const { criar } = require("../index.cjs");
+const AGORA = Date.parse("2026-12-18T15:00:00Z");
+
+function corpo(codigo, o = {}) {
+  const { n = 40, over = 0.5, first = 0.4, moving = 0.5, pre = 0.8 } = o;
+  const vidas = Array.from({ length: n }, (_, i) => ({ actorId: i, seenTick: i * 100, killTick: i * 100 + 64, killFromTick: i * 100, firstHit: i < n * first, secondHit: null, firstMoving: i < n * moving,
+    approach: { amplitudeDeg: 10, radiusDeg: 1, stopAlongDeg: 0, stop: i < n * over ? "over" : "on", straightness: 1 } }));
+  return { codigo, nome: "x", tipo: "aim", mapa: "ascent", fim: "time", vidas, preaim: { countedSeconds: 40, ok: pre, low: 1 - pre, high: 0 },
+    resultado: { scoring: o.tracking ? "tracking" : "clicking", duration: 60, score: 1000, shots: 50, hits: 30, kills: n, coverage: 30, flashesFaced: 4, flashesBlinded: 2 } };
+}
+// 10 jogadores: "eu" e a1..a4 no Red, b1..b5 no Blue.
+function partida(id, rounds) {
+  const ref = (p) => ({ puuid: p, name: p, tag: "BR1", team: p[0] === "b" ? "Blue" : "Red" }), kills = [], rs = [];
+  rounds.forEach((ks, i) => { rs.push({ id: i, plant: i === 0 ? { player: ref("a1") } : null, stats: [] }); for (const [k, v, t, kx = 0, vx = 500, perto = []] of ks) kills.push({ round: i, time_in_round_in_ms: t, killer: ref(k), victim: ref(v), assistants: [], location: { x: vx, y: 0 }, weapon: { name: "Vandal" }, player_locations: [{ player: ref(k), location: { x: kx, y: 0 } }, ...perto.map(([p, x]) => ({ player: ref(p), location: { x, y: 0 } }))] }); });
+  return { metadata: { match_id: id, map: { name: "Split" }, started_at: "2026-12-17T20:00:00Z", is_completed: true, queue: { id: "competitive", name: "Competitive" } }, players: ["eu", "a1", "b1"].map((p) => ({ puuid: p, name: p, tag: "BR1", team_id: p[0] === "b" ? "Blue" : "Red", agent: { name: "Jett" }, tier: { name: "Gold 1" }, stats: { score: 4000, kills: 3, deaths: 2, assists: 0, headshots: 1, bodyshots: 8, legshots: 1, damage: { dealt: 600 } } })),
+    teams: [{ team_id: "Red", won: true, rounds: { won: 3, lost: 1 } }, { team_id: "Blue", won: false, rounds: { won: 1, lost: 3 } }], rounds: rs, kills };
+}
+const quatro = [
+  [["eu", "b1", 1000, 0, 500], ["b2", "eu", 2000, 3000, 0, [["a1", 100]]], ["a1", "b2", 4000]], // fk; morto a 30 m e trocado em 2 s
+  [["b1", "eu", 1000, 0, 500, [["a1", 9000]]], ["a1", "b1", 7000]], // fd, sem troca (6 s), aliado a 85 m: isolado, fora do KAST
+  [["b1", "a1", 1000], ["eu", "b1", 3000, 0, 1500]], // eu troco o a1
+  [["eu", "eu", 500]], // suicídio: conta como morte, não como primeira morte
+];
+
+test("todo treino do catálogo existe no trainer", () => {
+  const dir = path.join(__dirname, "../../trainer/scenarios"); if (!fs.existsSync(dir)) return;
+  const nomes = new Map(fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => { const i = JSON.parse(fs.readFileSync(path.join(dir, f))).item; return [i.shareCode, i.name]; }));
+  for (const c of [...Object.keys(C.TREINOS), ...C.AVALIACAO, ...Object.values(C.HABILIDADES).flatMap((h) => h.treinos)]) { assert.ok(nomes.has(c), c); assert.ok(C.TREINOS[c], c); }
+  for (const [mapa, [a]] of Object.entries(C.MAPAS)) assert.match(nomes.get(a), new RegExp(mapa, "i"));
+});
+test("rodada: contagens e notas", () => {
+  const r = T.rodada(corpo("x"), [{ movement: 0 }, { movement: 0.5 }, { movement: 0.005 }, { movement: 2 }], AGORA), n = T.notas([r]).habilidades;
+  assert.equal(n.flick.valor, 50); assert.equal(n.primeiro.valor, 40); assert.equal(n.estabilidade.valor, 50); assert.equal(n.mira.valor, 80); assert.equal(n.parado.valor, 50); assert.equal(n.flash.valor, 50);
+  assert.equal(n.tracking.valor, null); assert.equal(T.notas([r]).abateMs, 500); assert.match(T.dicaDaRodada(r), /passou do alvo em 50%/);
+  assert.equal(T.rodada({ resultado: { duration: 2 } }), null); assert.equal(T.rodada({ resultado: null }), null);
+});
+test("partida: KAST, trocas, primeira morte, lado e distância", () => {
+  const m = P.normalizar(partida("m1", quatro), "EU", "br1");
+  assert.equal(m.rounds, 4); assert.equal(m.kast, 2); assert.equal(m.fk, 1); assert.equal(m.fd, 1); assert.equal(m.fdAtaque, 1); assert.equal(m.roundsAtaque, 4);
+  assert.equal(m.trocado, 1); assert.equal(m.trocas, 1); assert.equal(m.isolado, 1); assert.deepEqual(m.distancia, { curta: [1, 1], media: [1, 0], longa: [0, 1] });
+  const r = P.resumo([m]); assert.equal(r.hs, 10); assert.equal(r.adr, 150); assert.equal(r.kast, 50); assert.equal(r.mapas[0].nome, "Split");
+  assert.equal(P.normalizar(partida("m1", quatro), "outro", "x"), null);
+  assert.ok(!JSON.stringify(m).includes("puuid"));
+});
+test("plano: avaliação, depois foco, depois sobe a dificuldade", () => {
+  let p = D.montarPlano(D.diagnosticar([], null, AGORA), [], AGORA); assert.equal(p.tipo, "avaliacao"); assert.equal(p.itens.length, 6);
+  const rs = C.AVALIACAO.map((c) => T.rodada(corpo(c), null, AGORA)), d = D.diagnosticar(rs, null, AGORA); p = D.montarPlano(d, rs, AGORA);
+  assert.equal(p.tipo, "treino"); assert.ok(p.foco); for (const i of p.itens) assert.ok(C.TREINOS[i.codigo]);
+  const facil = "42892b6f8794298d", boas = Array.from({ length: 3 }, () => T.rodada(corpo(facil, { pre: 0.9 }), null, AGORA));
+  assert.equal(D.dificuldade(facil, boas), "0a18b502eae99be7"); assert.equal(D.dificuldade(facil, boas.slice(1)), facil);
+});
+test("partida só vira mecânica confirmada com prova do trainer", () => {
+  const base = P.resumo(Array.from({ length: 6 }, (_, i) => ({ ...P.normalizar(partida("m" + i, quatro), "eu", "BR1"), bs: 90, hs: 5 })));
+  const est = (rs) => D.diagnosticar(rs, base, AGORA).achados.find((a) => a.id === "partida_hs").estado;
+  assert.equal(est([]), "precisa de teste");
+  assert.equal(est([1, 2].map(() => T.rodada(corpo("x", { pre: 0.3 }), null, AGORA))), "confirmado");
+  assert.equal(est([1, 2].map(() => T.rodada(corpo("x", { pre: 0.95 }), null, AGORA))), "não é mecânica");
+});
+const contexto = () => { const rs = C.AVALIACAO.map((c) => T.rodada(corpo(c), null, AGORA)), diag = D.diagnosticar(rs, null, AGORA), plano = D.montarPlano(diag, rs, AGORA); return { diag, plano, dados: G.entrada(diag, plano, null) }; };
+test("coach: recusa número, achado ou treino inventado", () => {
+  const { diag, plano, dados } = contexto(), bom = G.semIA(diag, plano); assert.equal(G.conferir(bom, dados), null);
+  assert.match(G.conferir({ ...bom, resumo: "Você erra 93% dos tiros" }, dados), /número/);
+  assert.match(G.conferir({ ...bom, prioridades: [{ ...bom.prioridades[0], achadoId: "inventado" }] }, dados), /achado/);
+  assert.match(G.conferir({ ...bom, prioridades: [{ ...bom.prioridades[0], treinoIds: ["zzz"] }] }, dados), /catálogo/);
+});
+test("coach: troca formato no 400, modelo no 429 e tenta de novo se inventar", async () => {
+  const { diag, plano, dados } = contexto(), bom = G.semIA(diag, plano), resp = (s, o) => ({ status: s, ok: s === 200, text: async () => "unknown field", json: async () => ({ candidates: [{ content: { parts: [{ thought: true, text: "pensando" }, { text: JSON.stringify(o) }] } }] }) });
+  const pedidos = [], fila = [resp(429), resp(400), resp(200, { ...bom, resumo: "Errou 93%" }), resp(200, bom)];
+  const r = await G.gerar({ chave: "segredo", dados, fetchImpl: async (u, o) => { pedidos.push([u, JSON.parse(o.body), o.headers]); return fila.shift(); } });
+  assert.equal(r.ok, true); assert.equal(r.modelo, "gemini-3.5-flash-lite"); assert.ok(pedidos[2][1].generationConfig.responseJsonSchema); assert.match(pedidos[3][1].contents[0].parts[0].text, /recusada/);
+  assert.ok(!pedidos.some(([u]) => u.includes("segredo")));
+  const ruim = await G.gerar({ chave: "x", dados, fetchImpl: async () => resp(200, { ...bom, resumo: "Errou 93%" }) }); assert.equal(ruim.ok, false);
+});
+test("motor: só usa instalação completa", () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "mc-")); assert.equal(M.procurar(d), null);
+  fs.mkdirSync(path.join(d, "resources/native"), { recursive: true }); fs.writeFileSync(path.join(d, "resources/native/aimval-engine.exe"), ""); assert.equal(M.estado(M.procurar(d)).modo, "web");
+  fs.mkdirSync(path.join(d, "resources/native/assets-local/content"), { recursive: true }); assert.equal(M.estado(M.procurar(d)).modo, "nativo");
+});
+test("servidor: rodada, chaves, importação, idade e proteção", async (t) => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "mc-")), cifra = { disponivel: () => true, fechar: (s) => Buffer.from(s).toString("hex"), abrir: (s) => Buffer.from(s, "hex").toString() };
+  const vistos = []; let hora = AGORA;
+  const m = criar({ pasta, cifra, agora: () => hora, plataforma: "linux", fetchImpl: async (u, o) => { vistos.push([u, o.headers]); return { ok: true, status: 200, json: async () => ({ data: [partida("m1", quatro)] }) }; } });
+  let porta; const s = http.createServer(async (q, r) => { if (!(await m.atender(q, r, porta))) r.writeHead(404).end("trainer"); }); await new Promise((ok) => s.listen(0, "127.0.0.1", ok)); porta = s.address().port; t.after(() => s.close());
+  const ir = async (rota, b, h = { "X-MiraCoach": "1" }) => { const r = await fetch(`http://127.0.0.1:${porta}/coach/api/${rota}`, b ? { method: "POST", headers: h, body: JSON.stringify(b) } : {}); return [r.status, await r.json()]; };
+  assert.equal((await ir("rodada", corpo("x"), {}))[0], 403);
+  m.resultadoNativo({ shootingErrors: [{ movement: 0 }] }); assert.match((await ir("rodada", corpo(C.AVALIACAO[0])))[1].dica, /alvo/);
+  m.resultadoNativo({ watch: {}, shootingErrors: [] }); assert.equal((await ir("rodada", corpo("x")))[1].ignorada, true);
+  assert.equal((await ir("config", { riotId: "sem tag" }))[0], 400);
+  const [, c] = await ir("config", { riotId: "eu jogador#BR1", regiao: "br", henrik: "HDEV-abc", gemini: "chaveG" }); assert.equal(c.temHenrik, true); assert.ok(!JSON.stringify(c).includes("chaveG"));
+  assert.ok(!fs.readFileSync(path.join(pasta, "config.json"), "utf8").includes("chaveG"));
+  await ir("config", { riotId: "eu#BR1" }); assert.equal((await ir("config", { riotId: "eua#BR1" }))[0], 200); // 3+ letras
+  assert.match((await ir("analisar", {}))[1].erro, /18 anos/);
+  const [st, e] = await ir("estado"); assert.equal(st, 200); assert.equal(e.totalRodadas, 1); assert.equal(e.plano.itens[0].feitas, 1); assert.equal(e.motor.modo, "web");
+  await ir("importar", {}); assert.match(vistos[0][0], /matches\/br\/pc\/eua\/BR1\?size=10&start=0&mode=competitive/); assert.equal(vistos[0][1].Authorization, "HDEV-abc");
+  const r = await fetch(`http://127.0.0.1:${porta}/coach/..%2findex.cjs`); assert.equal(r.status, 404); assert.equal(await (await fetch(`http://127.0.0.1:${porta}/aim`)).text(), "trainer");
+  await ir("apagar", {}); assert.equal((await ir("estado"))[1].totalRodadas, 0); assert.ok(!fs.existsSync(path.join(pasta, "config.json")));
+});
