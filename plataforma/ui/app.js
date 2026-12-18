@@ -29,8 +29,10 @@ const telas = {
     <section><h2>Dia a dia</h2>${ev.length > 1 ? `<div class="rolar"><table><thead><tr><th>Dia</th>${hs.map((h) => `<th>${esc(h.nome)}</th>`).join("")}</tr></thead><tbody>${ev.slice().reverse().map((d) => `<tr><td>${new Date(d.em).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</td>${hs.map((h) => `<td>${d.valores[h.id] === null ? "–" : Math.round(d.valores[h.id]) + "%"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<p class="vazio">Treine em dois dias diferentes para comparar.</p>`}</section>`;
   },
   partidas() {
-    const r = E.resumo, falta = !E.config.riotId || !E.config.temHenrik;
-    const topo = `<div class="abertura" style="grid-template-columns:1fr auto;align-items:end"><div><h1>Partidas</h1><p class="calmo">${E.importadoEm ? `Atualizado em ${quando(E.importadoEm)}.` : "Importe suas partidas competitivas para achar onde você perde duelos."}</p></div>${falta ? `<a class="botao" href="#ajustes">Conectar conta</a>` : `<button data-acao="importar">Importar partidas</button>`}</div>`;
+    const r = E.resumo, semId = !E.config.riotId, semChave = !E.config.temHenrik, falta = semId || semChave;
+    const passo = (ok, t, d) => `<li class="${ok ? "feito" : ""}"><div><h3>${t}</h3><span class="calmo pequeno">${d}</span></div><span class="${ok ? "v" : "d"}">${ok ? "feito" : "falta"}</span></li>`;
+    const ajuda = `${E.erroImportar ? `<div class="motor" role="alert" style="margin:28px 0 0"><p><strong>A importação falhou.</strong> ${esc(E.erroImportar)}</p><a class="botao leve" href="#ajustes">Abrir Ajustes</a></div>` : ""}${falta ? `<section><h2>Para ver suas partidas</h2><ol class="lista" style="max-width:720px">${passo(!semId, "Riot ID", semId ? "Nome#TAG" : esc(E.config.riotId))}${passo(!semChave, "Chave do HenrikDev", "É ela que dá acesso ao histórico. É gratuita: entre no <a href='https://discord.com/invite/X3GaVkX2YN' target='_blank'>Discord do HenrikDev</a>, verifique-se e peça a VALORANT (Basic Key) no canal #get-a-key.")}</ol></section>` : ""}`;
+    const topo = `<div class="abertura" style="grid-template-columns:1fr auto;align-items:end"><div><h1>Partidas</h1><p class="calmo">${E.importadoEm ? `Atualizado em ${quando(E.importadoEm)}.` : "Importe suas partidas competitivas para achar onde você perde duelos."}</p></div>${falta ? `<a class="botao" href="#ajustes">Conectar conta</a>` : `<button data-acao="importar">Importar partidas</button>`}</div>${ajuda}`;
     if (!r) return topo;
     const tab = (t, l) => `<div><h2>${t}</h2><div class="rolar"><table><thead><tr><th></th><th>Partidas</th><th>Vitórias</th><th>K/D</th></tr></thead><tbody>${l.slice(0, 6).map((m) => `<tr><td>${esc(m.nome)}</td><td>${m.partidas}</td><td>${n(m.vitoria, "%")}</td><td>${n(m.kd)}</td></tr>`).join("")}</tbody></table></div></div>`;
     const d = { curta: "Até 10 m", media: "10 a 25 m", longa: "Mais de 25 m" };
@@ -53,7 +55,7 @@ const telas = {
     return `<h1>Ajustes</h1><section><h2>Conta e chaves</h2><form data-form="config">
       <label>Riot ID<input name="riotId" value="${esc(c.riotId)}" placeholder="Nome#TAG" autocomplete="off" spellcheck="false"></label>
       <label>Região<select name="regiao">${Object.entries(reg).map(([k, v]) => `<option value="${k}" ${k === c.regiao ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-      <label>Chave do HenrikDev<small>Para importar partidas. Peça a chave básica no Discord do HenrikDev.</small><input name="henrik" type="password" autocomplete="off" placeholder="${c.temHenrik ? "Chave salva. Escreva para trocar." : "HDEV-..."}"></label>
+      <label>Chave do HenrikDev<small>Obrigatória para ver suas partidas. É gratuita: peça a VALORANT (Basic Key) no canal #get-a-key do <a href="https://discord.com/invite/X3GaVkX2YN" target="_blank">Discord do HenrikDev</a>.</small><input name="henrik" type="password" autocomplete="off" placeholder="${c.temHenrik ? "Chave salva. Escreva para trocar." : "HDEV-..."}"></label>
       <label>Chave do Gemini<small>Para o coach explicar seus dados. Crie em aistudio.google.com. No plano grátis, o Google pode usar o que é enviado para melhorar os produtos dele. Seu Riot ID não é enviado.</small><input name="gemini" type="password" autocomplete="off" placeholder="${c.temGemini ? "Chave salva. Escreva para trocar." : "Cole a chave aqui"}"></label>
       <label class="marcar"><input type="checkbox" name="adulto" ${c.adulto ? "checked" : ""}><span>Tenho 18 anos ou mais. O Google exige isso para usar o Gemini.</span></label>
       <div><button>Salvar</button></div><p class="calmo pequeno">${c.cifra ? "As chaves ficam cifradas neste computador." : "Este sistema não tem cofre de chaves, então elas valem só até fechar o app."}</p></form></section>
@@ -69,19 +71,25 @@ function desenhar() {
 }
 async function carregar() { try { E = await api("estado"); desenhar(); } catch (e) { tela.innerHTML = `<p class="vazio">Não consegui abrir seus dados. ${esc(e.message)}</p>`; } }
 async function ocupado(b, texto, f) { const antes = b.textContent; b.disabled = true; b.textContent = texto; try { await f(); } catch (e) { avisar(e.message); } finally { b.disabled = false; b.textContent = antes; } }
+async function importar() {
+  try { const r = await api("importar", {}); avisar((r.novas ? `${r.novas} partidas novas.` : "Nenhuma partida nova.") + (r.fila === "unrated" ? " Não achei ranqueadas recentes, então usei as sem classificação." : "")); }
+  finally { await carregar(); }
+}
 let confirmar = 0;
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.jogar) return jogar(b.dataset.jogar);
   const a = b.dataset.acao;
-  if (a === "importar") ocupado(b, "Importando", async () => { const r = await api("importar", {}); await carregar(); avisar(r.novas ? `${r.novas} partidas novas.` : "Nenhuma partida nova."); });
+  if (a === "importar") ocupado(b, "Importando", importar);
   if (a === "analisar") ocupado(b, "Analisando", async () => { await api("analisar", {}); await carregar(); });
   if (a === "motor") ocupado(b, "Escolhendo", async () => { const r = await api("motor", {}); if (r.cancelado) return; await carregar(); avisar("Motor encontrado. Feche e abra o MiraCoach para usar."); });
   if (a === "apagar") { if (Date.now() - confirmar > 5000) { confirmar = Date.now(); b.textContent = "Clique de novo para apagar"; setTimeout(() => { if (b.isConnected) b.textContent = "Apagar tudo"; }, 5000); return; } ocupado(b, "Apagando", async () => { await api("apagar", {}); conversa = []; await carregar(); avisar("Seus dados foram apagados."); }); }
 });
 document.addEventListener("submit", (ev) => {
   ev.preventDefault(); const f = ev.target, b = f.querySelector("button"), d = new FormData(f);
-  if (f.dataset.form === "config") ocupado(b, "Salvando", async () => { const c = { riotId: d.get("riotId"), regiao: d.get("regiao"), adulto: d.get("adulto") === "on" }; for (const k of ["henrik", "gemini"]) if (d.get(k)) c[k] = d.get(k); await api("config", c); await carregar(); avisar("Ajustes salvos."); });
+  if (f.dataset.form === "config") ocupado(b, "Salvando", async () => { const c = { riotId: d.get("riotId"), regiao: d.get("regiao"), adulto: d.get("adulto") === "on" }; for (const k of ["henrik", "gemini"]) if (d.get(k)) c[k] = d.get(k); const n = await api("config", c), primeira = n.riotId && n.temHenrik && (!E.resumo || n.riotId !== E.config.riotId);
+    await carregar(); if (!primeira) return avisar(n.riotId && !n.temHenrik ? "Salvo. Falta a chave do HenrikDev para ver as partidas." : "Ajustes salvos.");
+    avisar("Salvo. Importando suas partidas."); location.hash = "partidas"; await importar(); });
   if (f.dataset.form === "pergunta") { const p = d.get("pergunta"); ocupado(b, "Pensando", async () => { const r = await api("perguntar", { pergunta: p }); conversa.unshift({ p, r: r.resposta, t: r.treinoIds }); desenhar(); }); }
 });
 addEventListener("hashchange", () => { desenhar(); scrollTo(0, 0); tela.focus({ preventScroll: true }); });

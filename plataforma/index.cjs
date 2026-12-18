@@ -36,7 +36,7 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
     "GET estado": () => {
       const p = painel(), rel = relatorioAtual(p);
       return { config: publico(), motor: motor.estado(achado), plano: p.plano, achados: p.diag.achados, notas: p.diag.notas, evolucao: evolucao(p.rodadas), resumo: p.resumo,
-        partidas: listaPartidas().slice(0, 20).map(({ id, armas, distancia, ...m }) => m), importadoEm: g.ler("config.json", {}).importadoEm || null,
+        partidas: listaPartidas().slice(0, 20).map(({ id, armas, distancia, ...m }) => m), importadoEm: config().importadoEm || null, erroImportar: config().erroImportar || null,
         rodadas: p.rodadas.slice(-12).reverse().map((r) => ({ em: r.em, nome: TREINOS[r.codigo]?.nome || r.nome, pontos: r.pontos, dica: treino.dicaDaRodada(r) })), totalRodadas: p.rodadas.length,
         relatorio: rel.guardado || { ...coach.semIA(p.diag, p.plano), modelo: null }, relatorioAtual: !!rel.guardado && rel.atual,
         treinos: Object.fromEntries(Object.entries(TREINOS).map(([k, v]) => [k, v.nome])) };
@@ -50,7 +50,7 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
     },
     "POST config": (b) => {
       const m = {};
-      if (typeof b.riotId === "string") { const t = b.riotId.trim(); if (t && !/^[^#]{3,16}#[^#\s]{3,5}$/u.test(t)) throw new Error("Escreva o Riot ID como Nome#TAG."); m.riotId = t; if (t !== (config().riotId || "")) { g.gravar("partidas.json", []); m.importadoEm = null; } }
+      if (typeof b.riotId === "string") { const t = b.riotId.trim(); if (t && !/^[^#]{3,16}#[^#\s]{3,5}$/u.test(t)) throw new Error("Escreva o Riot ID como Nome#TAG."); m.riotId = t; m.erroImportar = null; if (t !== (config().riotId || "")) { g.gravar("partidas.json", []); m.importadoEm = null; } }
       if (typeof b.regiao === "string") { if (!partidas.REGIOES.includes(b.regiao)) throw new Error("Região inválida."); m.regiao = b.regiao; }
       if (typeof b.adulto === "boolean") m.adulto = b.adulto;
       mudarConfig(m);
@@ -59,13 +59,15 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
     },
     "POST importar": async () => {
       const c = config(), chave = g.segredo("henrik");
-      if (!c.riotId || !chave) throw new Error("Preencha o Riot ID e a chave do HenrikDev em Ajustes.");
+      if (!c.riotId) throw new Error("Preencha o Riot ID em Ajustes.");
+      if (!chave) throw new Error("Falta a chave do HenrikDev em Ajustes. Só o Riot ID não basta para ler as partidas.");
       importando ||= (async () => {
-        const [nome, tag] = c.riotId.split("#"), novas = await partidas.buscar({ nome, tag, regiao: c.regiao || "br", chave, fetchImpl });
+        const [nome, tag] = c.riotId.split("#"), r = await partidas.buscar({ nome, tag, regiao: c.regiao || "br", chave, fetchImpl }), novas = r.partidas;
+        if (!novas.length) throw new Error(r.recebidas ? `A API mandou ${r.recebidas} partidas, mas não consegui ler nenhuma. O formato da API pode ter mudado.` : "A API não tem partidas ranqueadas nem sem classificação recentes desta conta.");
         const todas = new Map(listaPartidas().map((m) => [m.id, m])); const antes = todas.size; for (const m of novas) todas.set(m.id, m);
-        g.gravar("partidas.json", [...todas.values()].sort((a, b) => b.em - a.em).slice(0, 60)); mudarConfig({ importadoEm: agora() });
-        return { novas: todas.size - antes, total: Math.min(60, todas.size) };
-      })().finally(() => { importando = null; });
+        g.gravar("partidas.json", [...todas.values()].sort((a, b) => b.em - a.em).slice(0, 60)); mudarConfig({ importadoEm: agora(), regiao: r.regiao, erroImportar: null });
+        return { novas: todas.size - antes, total: Math.min(60, todas.size), fila: r.fila };
+      })().catch((e) => { mudarConfig({ erroImportar: e.message }); throw e; }).finally(() => { importando = null; });
       return importando;
     },
     "POST analisar": async () => {

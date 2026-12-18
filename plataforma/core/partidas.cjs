@@ -86,23 +86,35 @@ function resumo(lista) {
 }
 
 const REGIOES = ["br", "latam", "na", "eu", "ap", "kr"];
-async function buscar({ nome, tag, regiao, chave, fila = "competitive", paginas = 2, fetchImpl = fetch }) {
+async function pedir(caminho, chave, fetchImpl) {
+  let resp;
+  try { resp = await fetchImpl(`https://api.henrikdev.xyz/valorant/${caminho}`, { headers: { Authorization: chave }, signal: AbortSignal.timeout(45000) }); }
+  catch { throw new Error("Não consegui falar com a API de partidas. Confira sua internet e tente de novo."); }
+  if (resp.ok) return resp.json();
+  let detalhe = ""; try { detalhe = (await resp.json())?.errors?.[0]?.message || ""; } catch {}
+  const texto = { 401: "A chave do HenrikDev não foi aceita. Confira em Ajustes.", 403: "A chave do HenrikDev não foi aceita. Confira em Ajustes.", 404: "Conta não encontrada. Confira o nome e a tag em Ajustes.", 429: "Limite de pedidos da API atingido. Espere um minuto e importe de novo." }[resp.status];
+  throw Object.assign(new Error(texto || `A API de partidas respondeu com erro ${resp.status}${detalhe ? `: ${String(detalhe).slice(0, 160)}` : ""}.`), { status: resp.status });
+}
+// Devolve { partidas, regiao, recebidas, fila }. A região vem da própria conta quando a API informa.
+async function buscar({ nome, tag, regiao, chave, paginas = 2, fetchImpl = fetch }) {
   if (!REGIOES.includes(regiao)) throw new Error("Região inválida.");
-  const todas = [];
-  for (let p = 0; p < paginas; p++) {
-    const url = `https://api.henrikdev.xyz/valorant/v4/matches/${regiao}/pc/${encodeURIComponent(nome)}/${encodeURIComponent(tag)}?size=10&start=${p * 10}${fila ? `&mode=${fila}` : ""}`;
-    let resp;
-    try { resp = await fetchImpl(url, { headers: { Authorization: chave }, signal: AbortSignal.timeout(45000) }); }
-    catch { throw new Error("Não consegui falar com a API de partidas. Confira sua internet e tente de novo."); }
-    if (!resp.ok) {
-      if (p > 0 && resp.status !== 401 && resp.status !== 403) break; // a primeira página já veio
-      const texto = { 401: "A chave do HenrikDev não foi aceita.", 403: "A chave do HenrikDev não foi aceita.", 404: "Conta não encontrada. Confira o Riot ID e a região.", 429: "Limite de pedidos da API atingido. Espere um minuto." }[resp.status];
-      throw new Error(texto || `A API de partidas respondeu com erro ${resp.status}.`);
+  const id = `${encodeURIComponent(nome)}/${encodeURIComponent(tag)}`;
+  try { const r = String((await pedir(`v1/account/${id}`, chave, fetchImpl))?.data?.region || "").toLowerCase(); if (REGIOES.includes(r)) regiao = r; }
+  catch (e) { if ([401, 403, 404, 429].includes(e.status)) throw e; } // outra falha aqui não impede a busca
+  let recebidas = 0;
+  for (const fila of ["competitive", "unrated"]) { // sem ranqueada recente, usa as sem classificação
+    const todas = [];
+    for (let p = 0; p < paginas; p++) {
+      let corpo;
+      try { corpo = await pedir(`v4/matches/${regiao}/pc/${id}?size=10&start=${p * 10}&mode=${fila}`, chave, fetchImpl); }
+      catch (e) { if (p > 0 && e.status && ![401, 403].includes(e.status)) break; throw e; } // a primeira página já veio
+      const dados = Array.isArray(corpo?.data) ? corpo.data : [];
+      todas.push(...dados); if (dados.length < 10) break;
     }
-    const corpo = await resp.json(), dados = Array.isArray(corpo?.data) ? corpo.data : [];
-    todas.push(...dados);
-    if (dados.length < 10) break;
+    recebidas += todas.length;
+    const partidas = todas.map((m) => { try { return normalizar(m, nome, tag); } catch { return null; } }).filter(Boolean);
+    if (partidas.length) return { partidas, regiao, recebidas, fila };
   }
-  return todas.map((m) => { try { return normalizar(m, nome, tag); } catch { return null; } }).filter(Boolean);
+  return { partidas: [], regiao, recebidas, fila: null };
 }
 module.exports = { normalizar, resumo, buscar, REGIOES };

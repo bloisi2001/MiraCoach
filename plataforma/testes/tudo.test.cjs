@@ -82,7 +82,7 @@ test("motor: só usa instalação completa", () => {
 test("servidor: rodada, chaves, importação, idade e proteção", async (t) => {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "mc-")), cifra = { disponivel: () => true, fechar: (s) => Buffer.from(s).toString("hex"), abrir: (s) => Buffer.from(s, "hex").toString() };
   const vistos = []; let hora = AGORA;
-  const m = criar({ pasta, cifra, agora: () => hora, plataforma: "linux", fetchImpl: async (u, o) => { vistos.push([u, o.headers]); return { ok: true, status: 200, json: async () => ({ data: [partida("m1", quatro)] }) }; } });
+  const m = criar({ pasta, cifra, agora: () => hora, plataforma: "linux", fetchImpl: async (u, o) => { vistos.push([u, o.headers]); if (u.includes("/v1/account/")) return { ok: true, status: 200, json: async () => ({ data: { region: "br" } }) }; return { ok: true, status: 200, json: async () => ({ data: [partida("m1", quatro)] }) }; } });
   let porta; const s = http.createServer(async (q, r) => { if (!(await m.atender(q, r, porta))) r.writeHead(404).end("trainer"); }); await new Promise((ok) => s.listen(0, "127.0.0.1", ok)); porta = s.address().port; t.after(() => s.close());
   const ir = async (rota, b, h = { "X-MiraCoach": "1" }) => { const r = await fetch(`http://127.0.0.1:${porta}/coach/api/${rota}`, b ? { method: "POST", headers: h, body: JSON.stringify(b) } : {}); return [r.status, await r.json()]; };
   assert.equal((await ir("rodada", corpo("x"), {}))[0], 403);
@@ -94,7 +94,17 @@ test("servidor: rodada, chaves, importação, idade e proteção", async (t) => 
   await ir("config", { riotId: "eu#BR1" }); assert.equal((await ir("config", { riotId: "eua#BR1" }))[0], 200); // 3+ letras
   assert.match((await ir("analisar", {}))[1].erro, /18 anos/);
   const [st, e] = await ir("estado"); assert.equal(st, 200); assert.equal(e.totalRodadas, 1); assert.equal(e.plano.itens[0].feitas, 1); assert.equal(e.motor.modo, "web");
-  await ir("importar", {}); assert.match(vistos[0][0], /matches\/br\/pc\/eua\/BR1\?size=10&start=0&mode=competitive/); assert.equal(vistos[0][1].Authorization, "HDEV-abc");
+  assert.match((await ir("importar", {}))[1].erro, /não consegui ler/); assert.match((await ir("estado"))[1].erroImportar, /não consegui ler/); assert.match(vistos[1][0], /v4\/matches\/br\/pc\/eua\/BR1\?size=10&start=0&mode=competitive/); assert.equal(vistos[0][1].Authorization, "HDEV-abc");
   const r = await fetch(`http://127.0.0.1:${porta}/coach/..%2findex.cjs`); assert.equal(r.status, 404); assert.equal(await (await fetch(`http://127.0.0.1:${porta}/aim`)).text(), "trainer");
   await ir("apagar", {}); assert.equal((await ir("estado"))[1].totalRodadas, 0); assert.ok(!fs.existsSync(path.join(pasta, "config.json")));
+});
+test("importar: região da conta, sem ranqueada usa unrated, erros claros", async () => {
+  const pedidos = [], ok = (j) => ({ ok: true, status: 200, json: async () => j });
+  const api = (conta, partidas) => async (u) => { pedidos.push(u); return u.includes("/account/") ? conta : partidas(u); };
+  const base = { nome: "EU", tag: "br1", regiao: "br", chave: "k" };
+  const r = await P.buscar({ ...base, fetchImpl: api(ok({ data: { region: "na" } }), (u) => ok({ data: u.includes("unrated") ? [partida("m1", quatro)] : [] })) });
+  assert.equal(r.partidas.length, 1); assert.equal(r.regiao, "na"); assert.equal(r.fila, "unrated"); assert.ok(pedidos[1].includes("/na/pc/EU/br1"));
+  const erro = (s) => ({ ok: false, status: s, json: async () => ({ errors: [{ message: "x" }] }) });
+  await assert.rejects(P.buscar({ ...base, fetchImpl: async () => erro(401) }), /chave/); await assert.rejects(P.buscar({ ...base, fetchImpl: async () => erro(404) }), /Conta não encontrada/);
+  assert.equal((await P.buscar({ ...base, fetchImpl: api(erro(500), () => ok({ data: [partida("m1", quatro)] })) })).partidas.length, 1); // conta fora do ar não impede
 });
