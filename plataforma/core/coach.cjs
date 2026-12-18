@@ -3,7 +3,7 @@
 const crypto = require("node:crypto");
 const { TREINOS, HABILIDADES } = require("./catalogo.cjs");
 const MODELOS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
-const VERSAO = 1;
+const VERSAO = 2;
 const SISTEMA = `Você é um treinador de VALORANT que fala português do Brasil, direto e encorajador, sem exagero.
 Use somente os achados e números do JSON em "dados". Não crie números, porcentagens nem problemas novos.
 Se o estado do achado for "precisa de teste" ou "indício", diga que ainda é hipótese. Se for "não é mecânica", não indique aim trainer.
@@ -37,50 +37,70 @@ function numerosPermitidos(dados) {
   (function andar(o) { if (typeof o === "number") por(o); else if (typeof o === "string") for (const x of o.match(/\d+(?:[.,]\d+)?/g) || []) set.add(x.replace(",", ".")); else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) if (k !== "id" && k !== "treinos") andar(v); })(dados);
   return set;
 }
-const numeroEstranho = (textos, ok) => { for (const t of textos) for (const x of String(t).match(/\d+(?:[.,]\d+)?/g) || []) if (!ok.has(x.replace(",", "."))) return x; return null; };
+const temEstranho = (t, ok) => (t.match(/\d+(?:[.,]\d+)?/g) || []).some((x) => !ok.has(x.replace(",", ".")));
+// Tira só as frases com número que não está nos dados. Assim uma frase ruim não joga fora a resposta inteira.
+const limparTexto = (t, ok) => String(t || "").split(/(?<=[.!?])\s+/).filter((f) => !temEstranho(f, ok)).join(" ").trim();
+// Devolve a resposta só com o que tem fonte, ou null se não sobrar nada útil.
 function conferir(saida, dados, pergunta) {
-  const ids = new Set(dados.achados.map((a) => a.id)), treinos = new Set(dados.treinosPermitidos.map((t) => t.id)), ok = numerosPermitidos(pergunta ? { dados, pergunta } : dados);
-  if (!saida || typeof saida !== "object") return "resposta vazia";
-  const usados = pergunta ? saida.treinoIds : (saida.prioridades || []).flatMap((p) => p.treinoIds || []);
-  if (!Array.isArray(usados) || usados.some((t) => !treinos.has(t))) return "treino fora do catálogo";
-  if (pergunta) { if (typeof saida.resposta !== "string" || !saida.resposta.trim()) return "sem resposta"; }
-  else if (typeof saida.resumo !== "string" || !Array.isArray(saida.prioridades) || saida.prioridades.some((p) => !ids.has(p.achadoId) || !p.porQue || !p.comoCorrigir) || typeof saida.proximoPasso !== "string") return "achado que não existe";
-  const textos = pergunta ? [saida.resposta] : [saida.resumo, saida.proximoPasso, ...saida.prioridades.flatMap((p) => [p.porQue, p.comoCorrigir])];
-  const n = numeroEstranho(textos, ok); return n ? `número sem fonte: ${n}` : null;
+  if (!saida || typeof saida !== "object") return null;
+  const achados = new Map(dados.achados.map((a) => [a.id, a])), treinos = new Set(dados.treinosPermitidos.map((t) => t.id)), ok = numerosPermitidos(pergunta ? { dados, pergunta } : dados);
+  const ids = (l) => (Array.isArray(l) ? l : []).filter((t) => treinos.has(t)).slice(0, 2);
+  if (pergunta) { const resposta = limparTexto(saida.resposta, ok); return resposta ? { resposta, treinoIds: ids(saida.treinoIds) } : null; }
+  const prioridades = (Array.isArray(saida.prioridades) ? saida.prioridades : []).filter((p) => achados.has(p?.achadoId)).map((p) => {
+    const a = achados.get(p.achadoId); return { achadoId: p.achadoId, porQue: limparTexto(p.porQue, ok) || frase(a), comoCorrigir: limparTexto(p.comoCorrigir, ok) || a.oQueFazer, treinoIds: ids(p.treinoIds) };
+  });
+  const resumo = limparTexto(saida.resumo, ok);
+  if (!resumo || (dados.achados.length && !prioridades.length)) return null;
+  return { resumo, prioridades, proximoPasso: limparTexto(saida.proximoPasso, ok) };
 }
 
-async function chamar({ chave, modelo, texto, schema, fetchImpl }) {
+const ESPERA = 180000; // o modelo pode pensar por mais de um minuto, e desistir antes gasta tokens à toa
+async function chamar({ chave, modelo, texto, schema, fetchImpl, espera }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`;
-  const corpo = (geracao) => JSON.stringify({ systemInstruction: { parts: [{ text: SISTEMA }] }, contents: [{ role: "user", parts: [{ text: texto }] }], generationConfig: geracao });
-  const pedir = async (geracao) => {
-    try { return await fetchImpl(url, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": chave }, body: corpo(geracao), signal: AbortSignal.timeout(60000) }); }
-    catch { throw Object.assign(new Error("Não consegui falar com o Gemini. Confira sua internet."), { tipo: "rede" }); }
-  };
-  let r = await pedir({ responseFormat: { text: { mimeType: "application/json", schema } } });
-  if (r.status === 400) { const e = await r.text(); if (/api key/i.test(e)) throw Object.assign(new Error("A chave do Gemini não foi aceita."), { tipo: "chave" }); r = await pedir({ responseMimeType: "application/json", responseJsonSchema: schema }); }
-  if (r.status === 401 || r.status === 403) throw Object.assign(new Error("A chave do Gemini não foi aceita."), { tipo: "chave" });
-  if (r.status === 429 || r.status >= 500 || r.status === 404) throw Object.assign(new Error(r.status === 429 ? "O limite gratuito do Gemini acabou por agora." : `O Gemini respondeu com erro ${r.status}.`), { tipo: "trocar" });
-  if (!r.ok) throw new Error(`O Gemini respondeu com erro ${r.status}.`);
-  const j = await r.json(), t = (j?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
-  try { return JSON.parse(t); } catch { return null; }
-}
-// Tenta o modelo principal (2 vezes se a conferência reprovar) e depois o reserva.
-async function gerar({ chave, dados, pergunta, fetchImpl = fetch }) {
-  let motivo = "", ultimo = null;
-  for (const modelo of MODELOS) {
-    for (let t = 0; t < 2; t++) {
-      const texto = JSON.stringify({ dados, ...(pergunta ? { pergunta } : {}), ...(motivo ? { correcao: `A resposta anterior foi recusada (${motivo}). Use só os dados.` } : {}) });
-      try { const s = await chamar({ chave, modelo, texto, schema: pergunta ? RESPOSTA : RELATORIO, fetchImpl }); motivo = conferir(s, dados, pergunta); if (!motivo) return { ok: true, saida: s, modelo }; }
-      catch (e) { ultimo = e; if (e.tipo === "trocar") break; return { ok: false, erro: e.message }; }
+  const rapido = { thinkingConfig: { thinkingLevel: "low" } }, antigo = { responseMimeType: "application/json", responseJsonSchema: schema };
+  // Um erro 400 recusa o pedido antes de gerar; aí vale tentar o outro formato.
+  const formatos = [{ ...antigo, ...rapido }, { responseFormat: { text: { mimeType: "application/json", schema } }, ...rapido }, antigo];
+  const sinal = AbortSignal.timeout(espera);
+  try {
+    let r, erro = "";
+    for (const generationConfig of formatos) {
+      r = await fetchImpl(url, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": chave }, body: JSON.stringify({ systemInstruction: { parts: [{ text: SISTEMA }] }, contents: [{ role: "user", parts: [{ text: texto }] }], generationConfig }), signal: sinal });
+      if (r.ok) break;
+      try { erro = String(JSON.parse(await r.text())?.error?.message || ""); } catch { erro = ""; }
+      if (r.status !== 400 || /api key/i.test(erro)) break;
     }
+    if (r.ok) {
+      const j = await r.json(), c = j?.candidates?.[0], t = (c?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
+      try { return JSON.parse(t.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch { throw falha(`O Gemini respondeu, mas o texto veio incompleto${c?.finishReason && c.finishReason !== "STOP" ? ` (${c.finishReason})` : ""}. Tente de novo.`); }
+    }
+    if (/api key/i.test(erro) || r.status === 401 || r.status === 403) throw falha(`A chave do Gemini não foi aceita.${erro ? ` Motivo: ${erro.slice(0, 200)}` : ""}`);
+    if ([404, 429].includes(r.status) || r.status >= 500) throw falha(r.status === 429 ? "O limite gratuito do Gemini acabou por agora. Tente mais tarde." : `O Gemini está com problema (erro ${r.status}). Tente de novo daqui a pouco.`, true);
+    throw falha(`O Gemini recusou o pedido (erro ${r.status})${erro ? `: ${erro.slice(0, 200)}` : ""}.`);
+  } catch (e) {
+    if (e.nosso) throw e;
+    if (sinal.aborted) throw falha("O Gemini demorou mais de 3 minutos e o pedido foi cancelado. Tente de novo mais tarde.");
+    throw falha(`A conexão com o Gemini caiu (${e.cause?.code || e.code || e.message || "sem detalhe"}). Tente de novo.`);
   }
-  return { ok: false, erro: motivo ? "A resposta da IA citou algo fora dos seus dados e foi descartada." : ultimo?.message || "O Gemini não respondeu." };
 }
+const falha = (texto, trocar = false) => Object.assign(new Error(texto), { nosso: true, trocar });
+// Uma chamada por pedido. O modelo reserva só entra quando o principal recusou sem gerar nada.
+async function gerar({ chave, dados, pergunta, fetchImpl = fetch, espera = ESPERA }) {
+  const texto = JSON.stringify({ dados, ...(pergunta ? { pergunta } : {}) });
+  let ultimo = null;
+  for (const modelo of MODELOS) {
+    try {
+      const saida = conferir(await chamar({ chave, modelo, texto, schema: pergunta ? RESPOSTA : RELATORIO, fetchImpl, espera }), dados, pergunta);
+      return saida ? { ok: true, saida, modelo } : { ok: false, erro: "O Gemini respondeu, mas só com coisas que não estão nos seus dados. Tente de novo." };
+    } catch (e) { ultimo = e; if (!e.trocar) break; }
+  }
+  return { ok: false, erro: ultimo.message };
+}
+function frase(a) { const e = a.evidencias[0]; return `${e.nome[0].toUpperCase()}${e.nome.slice(1)}: ${String(e.valor).replace(".", ",")}${e.unidade}${e.referencia ? ` (referência: ${String(e.referencia).replace(".", ",")}${e.unidade})` : ""}.`; }
 // Mesmo formato do relatório, escrito pelas regras. Aparece sem chave, sem internet ou se a IA for reprovada.
 function semIA(diag, plano) {
-  const top = diag.achados.slice(0, 3), f = (a) => { const e = a.evidencias[0]; return `${e.nome[0].toUpperCase()}${e.nome.slice(1)}: ${String(e.valor).replace(".", ",")}${e.unidade}${e.referencia ? ` (referência: ${String(e.referencia).replace(".", ",")}${e.unidade})` : ""}.`; };
+  const top = diag.achados.slice(0, 3);
   return { resumo: top.length ? `O ponto que mais pesa agora é "${top[0].titulo.toLowerCase()}". ${top[0].estado === "precisa de teste" || top[0].estado === "indício" ? "Ainda é uma hipótese: jogue os treinos para confirmar." : ""}`.trim() : plano.porque,
-    prioridades: top.map((a) => ({ achadoId: a.id, porQue: f(a), comoCorrigir: a.oQueFazer, treinoIds: a.treinos.slice(0, 2) })), proximoPasso: plano.itens.length ? `Comece por ${plano.itens.find((i) => i.feitas < i.vezes)?.nome || plano.itens[0].nome}.` : "" };
+    prioridades: top.map((a) => ({ achadoId: a.id, porQue: frase(a), comoCorrigir: a.oQueFazer, treinoIds: a.treinos.slice(0, 2) })), proximoPasso: plano.itens.length ? `Comece por ${plano.itens.find((i) => i.feitas < i.vezes)?.nome || plano.itens[0].nome}.` : "" };
 }
 const impressao = (dados) => crypto.createHash("sha256").update(JSON.stringify([VERSAO, dados])).digest("hex").slice(0, 24);
 module.exports = { entrada, gerar, conferir, semIA, impressao, MODELOS, HABILIDADES };

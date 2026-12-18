@@ -1,6 +1,6 @@
 "use strict";
 const tela = document.getElementById("tela"), recado = document.getElementById("recado");
-let E = null, conversa = [], some = 0;
+let E = null, conversa = [], some = 0, erroIA = "", pensando = "";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const n = (v, u = "") => (v === null || v === undefined ? "–" : String(v).replace(".", ",") + u);
 const quando = (t) => new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -46,9 +46,10 @@ const telas = {
     const bloco = (p) => { const a = ach[p.achadoId]; if (!a) return ""; return `<article class="achado"><h3>${esc(a.titulo)}</h3><span class="estado ${a.estado === "confirmado" ? "confirmado" : ""}">${esc(a.estado)}, confiança ${esc(a.confianca)}</span><div class="corpo"><p>${esc(p.porQue)}</p><p>${esc(p.comoCorrigir)}</p>
       <details><summary class="calmo">De onde veio</summary><ul>${a.evidencias.map((e) => `<li>${esc(e.nome)}: ${n(e.valor, e.unidade)}${e.referencia ? `, referência ${n(e.referencia, e.unidade)}` : ""}${e.amostra ? ` (${e.amostra} ${esc(e.de)})` : ""}</li>`).join("")}</ul></details>
       ${p.treinoIds.length ? `<div class="botoes">${p.treinoIds.map((t) => btn(t, E.treinos[t])).join("")}</div>` : ""}</div></article>`; };
-    return `<div class="abertura" style="grid-template-columns:1fr auto;align-items:end"><div><h1>Coach</h1><p>${esc(r.resumo)}</p></div>${pode ? `<button data-acao="analisar" ${E.relatorioAtual ? "disabled" : ""}>${E.relatorioAtual ? "Análise em dia" : "Analisar com Gemini"}</button>` : `<a class="botao leve" href="#ajustes">Ligar o Gemini</a>`}</div>
+    return `<div class="abertura" style="grid-template-columns:1fr auto;align-items:end"><div><h1>Coach</h1><p>${esc(r.resumo)}</p></div>${pode ? `<button data-acao="analisar" ${E.relatorioAtual || pensando ? "disabled" : ""}>${pensando === "analise" ? "Analisando" : E.relatorioAtual ? "Análise em dia" : "Analisar com Gemini"}</button>` : `<a class="botao leve" href="#ajustes">Ligar o Gemini</a>`}</div>
+    ${pensando ? `<div class="motor" role="status" style="margin:28px 0 0"><p>O Gemini está escrevendo. Pode levar até 3 minutos.</p></div>` : erroIA ? `<div class="motor" role="alert" style="margin:28px 0 0"><p><strong>Não deu certo.</strong> ${esc(erroIA)}</p></div>` : ""}
     <section>${r.prioridades.map(bloco).join("") || `<p class="vazio">Ainda não há nada para corrigir. Termine a avaliação na tela Hoje.</p>`}<p class="calmo pequeno" style="margin-top:16px">${r.modelo ? `Texto escrito pelo ${esc(r.modelo)} com os seus números${E.relatorioAtual ? "." : ". Há dados mais novos: analise de novo."}` : "Texto das regras do MiraCoach, sem IA."} ${esc(r.proximoPasso)}</p></section>
-    ${pode ? `<section><h2>Pergunte sobre o seu jogo</h2><form data-form="pergunta"><div class="linha"><input name="pergunta" maxlength="400" aria-label="Sua pergunta" placeholder="Por que perco duelos de longe?" required><button>Perguntar</button></div></form>${conversa.map((c) => `<div class="resposta"><strong>${esc(c.p)}</strong>\n${esc(c.r)}${c.t.length ? `<div class="botoes" style="display:flex;gap:10px;margin-top:12px">${c.t.map((t) => btn(t, E.treinos[t])).join("")}</div>` : ""}</div>`).join("")}</section>` : ""}`;
+    ${pode ? `<section><h2>Pergunte sobre o seu jogo</h2><form data-form="pergunta"><div class="linha"><input name="pergunta" maxlength="400" aria-label="Sua pergunta" placeholder="Por que perco duelos de longe?" required><button ${pensando ? "disabled" : ""}>${pensando === "pergunta" ? "Pensando" : "Perguntar"}</button></div></form>${conversa.map((c) => `<div class="resposta"><strong>${esc(c.p)}</strong>\n${esc(c.r)}${c.t.length ? `<div class="botoes" style="display:flex;gap:10px;margin-top:12px">${c.t.map((t) => btn(t, E.treinos[t])).join("")}</div>` : ""}</div>`).join("")}</section>` : ""}`;
   },
   ajustes() {
     const c = E.config, reg = { br: "Brasil", latam: "América Latina", na: "América do Norte", eu: "Europa", ap: "Ásia-Pacífico", kr: "Coreia" };
@@ -75,13 +76,17 @@ async function importar() {
   try { const r = await api("importar", {}); avisar((r.novas ? `${r.novas} partidas novas.` : "Nenhuma partida nova.") + (r.fila === "unrated" ? " Não achei ranqueadas recentes, então usei as sem classificação." : "")); }
   finally { await carregar(); }
 }
+async function usarIA(qual, f) {
+  if (pensando) return; pensando = qual; erroIA = ""; if (location.hash === "#coach") desenhar();
+  try { await f(); } catch (e) { erroIA = e.message; avisar(e.message); } finally { pensando = ""; if (location.hash === "#coach") desenhar(); }
+}
 let confirmar = 0;
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.jogar) return jogar(b.dataset.jogar);
   const a = b.dataset.acao;
   if (a === "importar") ocupado(b, "Importando", importar);
-  if (a === "analisar") ocupado(b, "Analisando", async () => { await api("analisar", {}); await carregar(); });
+  if (a === "analisar") usarIA("analise", async () => { await api("analisar", {}); E = await api("estado"); });
   if (a === "motor") ocupado(b, "Escolhendo", async () => { const r = await api("motor", {}); if (r.cancelado) return; await carregar(); avisar("Motor encontrado. Feche e abra o MiraCoach para usar."); });
   if (a === "apagar") { if (Date.now() - confirmar > 5000) { confirmar = Date.now(); b.textContent = "Clique de novo para apagar"; setTimeout(() => { if (b.isConnected) b.textContent = "Apagar tudo"; }, 5000); return; } ocupado(b, "Apagando", async () => { await api("apagar", {}); conversa = []; await carregar(); avisar("Seus dados foram apagados."); }); }
 });
@@ -90,7 +95,7 @@ document.addEventListener("submit", (ev) => {
   if (f.dataset.form === "config") ocupado(b, "Salvando", async () => { const c = { riotId: d.get("riotId"), regiao: d.get("regiao"), adulto: d.get("adulto") === "on" }; for (const k of ["henrik", "gemini"]) if (d.get(k)) c[k] = d.get(k); const n = await api("config", c), primeira = n.riotId && n.temHenrik && (!E.resumo || n.riotId !== E.config.riotId);
     await carregar(); if (!primeira) return avisar(n.riotId && !n.temHenrik ? "Salvo. Falta a chave do HenrikDev para ver as partidas." : "Ajustes salvos.");
     avisar("Salvo. Importando suas partidas."); location.hash = "partidas"; await importar(); });
-  if (f.dataset.form === "pergunta") { const p = d.get("pergunta"); ocupado(b, "Pensando", async () => { const r = await api("perguntar", { pergunta: p }); conversa.unshift({ p, r: r.resposta, t: r.treinoIds }); desenhar(); }); }
+  if (f.dataset.form === "pergunta") { const p = d.get("pergunta"); usarIA("pergunta", async () => { const r = await api("perguntar", { pergunta: p }); conversa.unshift({ p, r: r.resposta, t: r.treinoIds }); }); }
 });
 addEventListener("hashchange", () => { desenhar(); scrollTo(0, 0); tela.focus({ preventScroll: true }); });
 carregar();

@@ -60,19 +60,28 @@ test("partida só vira mecânica confirmada com prova do trainer", () => {
   assert.equal(est([1, 2].map(() => T.rodada(corpo("x", { pre: 0.95 }), null, AGORA))), "não é mecânica");
 });
 const contexto = () => { const rs = C.AVALIACAO.map((c) => T.rodada(corpo(c), null, AGORA)), diag = D.diagnosticar(rs, null, AGORA), plano = D.montarPlano(diag, rs, AGORA); return { diag, plano, dados: G.entrada(diag, plano, null) }; };
-test("coach: recusa número, achado ou treino inventado", () => {
-  const { diag, plano, dados } = contexto(), bom = G.semIA(diag, plano); assert.equal(G.conferir(bom, dados), null);
-  assert.match(G.conferir({ ...bom, resumo: "Você erra 93% dos tiros" }, dados), /número/);
-  assert.match(G.conferir({ ...bom, prioridades: [{ ...bom.prioridades[0], achadoId: "inventado" }] }, dados), /achado/);
-  assert.match(G.conferir({ ...bom, prioridades: [{ ...bom.prioridades[0], treinoIds: ["zzz"] }] }, dados), /catálogo/);
+test("coach: tira número, achado e treino inventados e mantém o resto", () => {
+  const { diag, plano, dados } = contexto(), bom = G.semIA(diag, plano); assert.deepEqual(G.conferir(bom, dados), bom);
+  assert.equal(G.conferir({ ...bom, resumo: "Você erra 93% dos tiros. Treine a puxada." }, dados).resumo, "Treine a puxada.");
+  assert.equal(G.conferir({ ...bom, resumo: "Você erra 93%." }, dados), null);
+  const p = bom.prioridades[0], s = G.conferir({ ...bom, prioridades: [{ ...p, achadoId: "inventado" }, { ...p, porQue: "Erra 93%.", treinoIds: ["zzz", p.treinoIds[0]] }] }, dados);
+  assert.equal(s.prioridades.length, 1); assert.equal(s.prioridades[0].porQue, p.porQue); assert.deepEqual(s.prioridades[0].treinoIds, [p.treinoIds[0]]);
+  assert.deepEqual(G.conferir({ resposta: "Faça 5 minutos. Acertou 93%.", treinoIds: [] }, { ...dados, achados: [] }, "e em 5 minutos?"), { resposta: "Faça 5 minutos.", treinoIds: [] });
 });
-test("coach: troca formato no 400, modelo no 429 e tenta de novo se inventar", async () => {
-  const { diag, plano, dados } = contexto(), bom = G.semIA(diag, plano), resp = (s, o) => ({ status: s, ok: s === 200, text: async () => "unknown field", json: async () => ({ candidates: [{ content: { parts: [{ thought: true, text: "pensando" }, { text: JSON.stringify(o) }] } }] }) });
-  const pedidos = [], fila = [resp(429), resp(400), resp(200, { ...bom, resumo: "Errou 93%" }), resp(200, bom)];
-  const r = await G.gerar({ chave: "segredo", dados, fetchImpl: async (u, o) => { pedidos.push([u, JSON.parse(o.body), o.headers]); return fila.shift(); } });
-  assert.equal(r.ok, true); assert.equal(r.modelo, "gemini-3.5-flash-lite"); assert.ok(pedidos[2][1].generationConfig.responseJsonSchema); assert.match(pedidos[3][1].contents[0].parts[0].text, /recusada/);
-  assert.ok(!pedidos.some(([u]) => u.includes("segredo")));
-  const ruim = await G.gerar({ chave: "x", dados, fetchImpl: async () => resp(200, { ...bom, resumo: "Errou 93%" }) }); assert.equal(ruim.ok, false);
+test("coach: uma chamada por pedido, formato, reserva e erros com o motivo certo", async () => {
+  const { diag, plano, dados } = contexto(), bom = G.semIA(diag, plano);
+  const ok = (o, extra = {}) => ({ status: 200, ok: true, json: async () => ({ candidates: [{ content: { parts: [{ thought: true, text: "pensando" }, { text: typeof o === "string" ? o : JSON.stringify(o) }] }, ...extra }] }) });
+  const erro = (status, message) => ({ status, ok: false, text: async () => JSON.stringify({ error: { message } }) });
+  const rodar = async (...fila) => { const p = []; const r = await G.gerar({ chave: "segredo", dados, fetchImpl: async (u, o) => { p.push([u, JSON.parse(o.body)]); const x = fila.shift(); if (x instanceof Error) throw x; return x; } }); return [r, p]; };
+  let [r, p] = await rodar(ok(bom)); assert.equal(r.modelo, "gemini-3.8-flash"); assert.equal(p.length, 1); assert.equal(p[0][1].generationConfig.thinkingConfig.thinkingLevel, "low"); assert.ok(!p[0][0].includes("segredo"));
+  [r, p] = await rodar(ok("```json\n" + JSON.stringify(bom) + "\n```")); assert.equal(r.ok, true);
+  [r, p] = await rodar(erro(400, "Unknown name"), ok(bom)); assert.equal(r.ok, true); assert.ok(p[1][1].generationConfig.responseFormat);
+  [r, p] = await rodar(erro(429, "quota"), ok(bom)); assert.equal(r.modelo, "gemini-3.5-flash-lite");
+  [r, p] = await rodar(ok({ ...bom, resumo: "Errou 93%." })); assert.equal(r.ok, false); assert.equal(p.length, 1);
+  [r, p] = await rodar(ok('{"resumo":', { finishReason: "MAX_TOKENS" })); assert.match(r.erro, /incompleto \(MAX_TOKENS\)/); assert.equal(p.length, 1);
+  [r, p] = await rodar(erro(400, "API key not valid")); assert.match(r.erro, /chave/); assert.equal(p.length, 1);
+  [r, p] = await rodar(Object.assign(new Error("fetch failed"), { cause: { code: "ECONNRESET" } })); assert.match(r.erro, /ECONNRESET/); assert.equal(p.length, 1);
+  const lento = await G.gerar({ chave: "x", dados, espera: 30, fetchImpl: (u, o) => new Promise((_, no) => { const t = setTimeout(() => {}, 5000); o.signal.addEventListener("abort", () => { clearTimeout(t); no(o.signal.reason); }); }) }); assert.match(lento.erro, /demorou/);
 });
 test("motor: só usa instalação completa", () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "mc-")); assert.equal(M.procurar(d), null);
