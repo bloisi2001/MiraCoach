@@ -10,10 +10,10 @@
   function aviso(texto) {
     if (!caixa) {
       caixa = document.createElement("div"); caixa.setAttribute("role", "status");
-      Object.assign(caixa.style, { position: "fixed", left: "24px", bottom: "24px", zIndex: 2147482000, maxWidth: "380px", padding: "14px 16px", background: "#12161dF2", color: "#f1efe9", borderLeft: "3px solid #ffb02e", font: "500 15px/1.45 'Segoe UI', sans-serif", transition: "opacity .25s", opacity: 0, pointerEvents: "none" });
+      Object.assign(caixa.style, { position: "fixed", left: "24px", bottom: "24px", zIndex: 2147482000, maxWidth: "380px", padding: "14px 16px", background: "#10131af5", color: "#f4f5f7", borderLeft: "4px solid #ff4655", font: "400 16px/1.45 Bahnschrift, 'Segoe UI', sans-serif", transition: "opacity .25s", opacity: 0, pointerEvents: "none" });
       document.body.appendChild(caixa);
     }
-    const t = document.createElement("div"); t.textContent = "Coach"; Object.assign(t.style, { color: "#ffb02e", fontWeight: 700, marginBottom: "4px" });
+    const t = document.createElement("div"); t.textContent = "Coach"; Object.assign(t.style, { color: "#ff6b77", fontWeight: 700, fontSize: "19px", textTransform: "uppercase", fontStretch: "75%", marginBottom: "4px" });
     caixa.replaceChildren(t, document.createTextNode(texto)); caixa.style.opacity = 1; clearTimeout(some); some = setTimeout(() => { caixa.style.opacity = 0; }, 9000);
   }
   window.__coachRound = (resultado, desfecho, vidas, preaim) => {

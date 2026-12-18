@@ -117,3 +117,11 @@ test("importar: região da conta, sem ranqueada usa unrated, erros claros", asyn
   await assert.rejects(P.buscar({ ...base, fetchImpl: async () => erro(401) }), /chave/); await assert.rejects(P.buscar({ ...base, fetchImpl: async () => erro(404) }), /Conta não encontrada/);
   assert.equal((await P.buscar({ ...base, fetchImpl: api(erro(500), () => ok({ data: [partida("m1", quatro)] })) })).partidas.length, 1); // conta fora do ar não impede
 });
+test("imagens: todo mapa, agente, elo e arma usados nas telas existem no trainer", () => {
+  const raiz = path.join(__dirname, "../../trainer"); if (!fs.existsSync(path.join(raiz, "base"))) return;
+  const { img, MAPA_ARQ, ELOS, ARMAS } = new Function("addEventListener", "HTMLImageElement", fs.readFileSync(path.join(__dirname, "../ui/imagens.js"), "utf8") + ";return { img, MAPA_ARQ, ELOS, ARMAS };")(() => {}, Object);
+  const tem = (u) => assert.ok((u.startsWith("/studio/") ? [path.join(raiz, "app", u)] : [path.join(raiz, "app/site", u), path.join(raiz, "base", u)]).some((f) => fs.existsSync(f)), u);
+  for (const m of Object.keys(MAPA_ARQ)) tem(img.mapa(m)); for (const t of Object.values(C.TREINOS)) tem(img.treino(t.nome)); for (const r of Object.keys(ELOS)) tem(img.elo(r + " 1").src); for (const a of ARMAS) tem(img.arma(a));
+  for (const a of ["Jett", "Raze", "KAY/O", "Killjoy", "Brimstone", "Omen", "Clove", "Vyse", "Tejo", "Waylay"]) { tem(img.agente(a)); tem(img.rosto(a)); }
+  assert.equal(img.elo("Gold 2").nome, "Ouro 2"); assert.equal(img.elo("Unrated"), null);
+});
