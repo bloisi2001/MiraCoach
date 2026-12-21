@@ -1,8 +1,10 @@
-# Ao criar uma tag vX.Y.Z, gera o MiraCoach-Setup.exe e o pacote de atualização e publica a release.
+# Ao criar uma tag vX.Y.Z (ou uma release com ela no site do GitHub), gera o MiraCoach-Setup.exe e o pacote de atualização e publica a release.
 name: Release
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
 permissions:
   contents: write
 jobs:
@@ -25,4 +27,8 @@ jobs:
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" instalador/dist/MiraCoach-Setup.exe instalador/dist/miracoach-codigo.zip --title "MiraCoach ${GITHUB_REF_NAME#v}" --generate-notes
+        # Se a release já existe (criada pelo site do GitHub), só anexa os arquivos.
+        run: |
+          arquivos="instalador/dist/MiraCoach-Setup.exe instalador/dist/miracoach-codigo.zip"
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then gh release upload "${GITHUB_REF_NAME}" $arquivos --clobber
+          else gh release create "${GITHUB_REF_NAME}" $arquivos --title "MiraCoach ${GITHUB_REF_NAME#v}" --generate-notes; fi

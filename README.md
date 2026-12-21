@@ -43,7 +43,7 @@ O MiraCoach abre o trainer em português e tira os botões de doação da tela. 
 - Testes: `node --test plataforma/testes/tudo.test.cjs`.
 - Conferir o encaixe no trainer: `node aplicar.mjs --checar`.
 - Gerar o executável: `cd instalador && npm ci && npm run build`. Sai em `instalador/dist/`.
-- Publicar uma versão: mude `versao` em `versao.json`, faça o commit e crie a tag com o mesmo número (`git tag v0.4.1 && git push --tags`). O GitHub gera o `MiraCoach-Setup.exe` e o `miracoach-codigo.zip` e publica a release. Todo mundo recebe na próxima vez que abrir.
+- Publicar uma versão: mude `versao` em `versao.json`, faça o commit e crie a release no GitHub (**Releases > Draft a new release**, tag `v0.4.1`, **Publish**) ou mande a tag pelo terminal (`git tag v0.4.1 && git push --tags`). O GitHub gera o `MiraCoach-Setup.exe` e o `miracoach-codigo.zip` e publica a release. Todo mundo recebe na próxima vez que abrir.
 
 ## Se algo falhar
 
