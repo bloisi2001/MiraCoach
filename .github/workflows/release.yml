@@ -5,8 +5,15 @@ on:
     tags: ["v*"]
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag da release que vai receber os arquivos (ex.: v0.4.0)"
+        required: true
 permissions:
   contents: write
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -18,7 +25,8 @@ jobs:
       - name: Conferir a versão
         run: |
           v=$(node -p 'require("./versao.json").versao')
-          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "versao.json diz $v, mas a tag é ${GITHUB_REF_NAME}"; exit 1; }
+          # Aceita a tag com ou sem o "v" na frente.
+          [ "$v" = "${TAG#v}" ] || { echo "versao.json diz $v, mas a tag é $TAG"; exit 1; }
       - name: Testes
         run: node --test plataforma/testes/tudo.test.cjs
       - name: Gerar o executável
@@ -30,5 +38,5 @@ jobs:
         # Se a release já existe (criada pelo site do GitHub), só anexa os arquivos.
         run: |
           arquivos="instalador/dist/MiraCoach-Setup.exe instalador/dist/miracoach-codigo.zip"
-          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then gh release upload "${GITHUB_REF_NAME}" $arquivos --clobber
-          else gh release create "${GITHUB_REF_NAME}" $arquivos --title "MiraCoach ${GITHUB_REF_NAME#v}" --generate-notes; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" $arquivos --clobber
+          else gh release create "$TAG" $arquivos --title "MiraCoach ${TAG#v}" --generate-notes; fi
