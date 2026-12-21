@@ -1,0 +1,28 @@
+# Ao criar uma tag vX.Y.Z, gera o MiraCoach-Setup.exe e o pacote de atualização e publica a release.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Conferir a versão
+        run: |
+          v=$(node -p 'require("./versao.json").versao')
+          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "versao.json diz $v, mas a tag é ${GITHUB_REF_NAME}"; exit 1; }
+      - name: Testes
+        run: node --test plataforma/testes/tudo.test.cjs
+      - name: Gerar o executável
+        working-directory: instalador
+        run: npm ci && npm run build
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" instalador/dist/MiraCoach-Setup.exe instalador/dist/miracoach-codigo.zip --title "MiraCoach ${GITHUB_REF_NAME#v}" --generate-notes

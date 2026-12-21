@@ -6,13 +6,14 @@ const require = createRequire(import.meta.url), raiz = path.join(path.dirname(fi
 const VERSAO = motor.VERSAO, resources = path.join(motor.PASTA, "resources"), gb = (n) => (n / 1e9).toFixed(1).replace(".", ",") + " GB";
 
 export async function baixarMotor({ fetchImpl = fetch } = {}) {
-  const pronto = motor.procurar(); if (pronto?.pronto) { console.log(`Motor 3D já está pronto em ${pronto.pasta}.`); return true; }
+  // Um motor de outra instalação (o openVaim oficial) é usado como está; as colisões dos mapas ainda podem faltar no trainer.
+  const pronto = motor.procurar(), deFora = pronto?.pronto && path.resolve(pronto.pasta) !== path.resolve(motor.PASTA);
   const app = path.join(raiz, "trainer", "app"), oficial = require(path.join(app, "game-files.js")); // o mesmo baixador que o openVaim usa
   const resposta = await fetchImpl(`https://github.com/unkwsr/open-aim/releases/download/v${VERSAO}/openVaim-manifest.json`);
   if (!resposta.ok) throw new Error(`O GitHub respondeu com erro ${resposta.status} ao pedir a lista de arquivos.`);
   const todos = require(path.join(app, "patch-update.js")).parseManifest(await resposta.json(), VERSAO).files;
   // native/ vai para motor/. As colisões prontas dos mapas (*.terrain.bin) não estão no repositório e vão para o clone, onde o motor procura.
-  const grupos = [[resources, (f) => f.path.startsWith("native/")], [app, (f) => /^site\/.+\.terrain\.bin$/.test(f.path)], [path.join(raiz, "trainer"), (f) => /^base\/.+\.terrain\.bin$/.test(f.path)]]
+  const grupos = [...(deFora ? [] : [[resources, (f) => f.path.startsWith("native/")]]), [app, (f) => /^site\/.+\.terrain\.bin$/.test(f.path)], [path.join(raiz, "trainer"), (f) => /^base\/.+\.terrain\.bin$/.test(f.path)]]
     .map(([destino, f]) => ({ destino, lista: todos.filter(f) })), falta = (g) => oficial.missingFiles(g.destino, g.lista.map((f) => [f.path, f.size]));
   for (const g of grupos) { g.faltam = falta(g); const nomes = new Set(g.faltam.map((f) => f.path)); g.pedir = g.lista.filter((f) => nomes.has(f.path)); }
   const soma = (k) => grupos.reduce((a, g) => a + g.pedir.reduce((b, f) => b + f[k], 0), 0), total = soma("length"), disco = soma("size");
@@ -33,6 +34,8 @@ export async function baixarMotor({ fetchImpl = fetch } = {}) {
     process.stdout.write("\r  100%" + " ".repeat(50) + "\n");
     if (grupos.some((g) => falta(g).length)) throw new Error("Alguns arquivos do motor não foram salvos. Rode de novo.");
   }
+  if (deFora) { console.log(`Usando o motor 3D de ${pronto.pasta}.`); return true; }
+  fs.mkdirSync(motor.PASTA, { recursive: true });
   fs.writeFileSync(path.join(motor.PASTA, "pronto.json"), JSON.stringify({ versao: VERSAO })); // só existe quando tudo chegou
   console.log("Motor 3D pronto."); return true;
 }

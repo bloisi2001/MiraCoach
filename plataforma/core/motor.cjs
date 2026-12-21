@@ -1,4 +1,4 @@
-// Acha o motor nativo: primeiro o que o INSTALAR.bat baixou em motor/, depois uma instalação oficial do openVaim.
+// Acha o motor nativo: primeiro o que o MiraCoach.exe baixou em motor/, depois uma instalação oficial do openVaim.
 "use strict";
 const fs = require("node:fs"), path = require("node:path"), { execFileSync } = require("node:child_process");
 const VERSAO = "1.6.0", PASTA = path.join(__dirname, "..", "..", "motor"), CLONE = path.join(__dirname, "..", "..", "trainer"), ARQUIVOS = 4000;
@@ -34,8 +34,8 @@ function procurar(escolhida, { plataforma = process.platform, env = process.env 
   return tentar(lista) || (plataforma === "win32" ? tentar(doRegistro()) : null) || parcial;
 }
 function estado(m) {
-  if (!m) return { modo: "web", texto: "Falta baixar o motor 3D novo. Feche o MiraCoach e rode o INSTALAR.bat: ele baixa tudo sozinho.", versaoEsperada: VERSAO };
-  if (!m.pronto) return { modo: "web", pasta: m.pasta, texto: "O download do motor 3D ficou pela metade. Feche o MiraCoach e rode o INSTALAR.bat: ele continua de onde parou.", versaoEsperada: VERSAO };
+  if (!m) return { modo: "web", texto: "Falta baixar o motor 3D novo. Feche o MiraCoach e abra de novo pelo atalho: ele baixa o que falta.", versaoEsperada: VERSAO };
+  if (!m.pronto) return { modo: "web", pasta: m.pasta, texto: "O download do motor 3D ficou pela metade. Feche o MiraCoach e abra de novo pelo atalho: ele continua de onde parou.", versaoEsperada: VERSAO };
   const outra = m.versao && m.versao !== VERSAO;
   return { modo: "nativo", pasta: m.pasta, versao: m.versao, aviso: !!outra, versaoEsperada: VERSAO, texto: outra ? `Usando o motor ${m.versao}; esta plataforma foi montada para o ${VERSAO}. Se uma rodada não abrir, é por isso.` : `Motor 3D ${m.versao || VERSAO} pronto.` };
 }

@@ -13,8 +13,8 @@
     try { localStorage.setItem("aim-3d-engine-v1", "web"); } catch {}
     const m = String(motivo || ""), cod = Number((m.match(/engine exit (-?\d+)/) || [])[1]);
     let porque;
-    if (cod === -1073741515 || cod === -1073741701) porque = "Faltam arquivos do motor. Rode o INSTALAR.bat de novo.";
-    else if (/missing|not built/.test(m)) porque = "O motor 3D não está instalado. Rode o INSTALAR.bat de novo.";
+    if (cod === -1073741515 || cod === -1073741701) porque = "Faltam arquivos do motor. Feche o MiraCoach e abra de novo pelo atalho.";
+    else if (/missing|not built/.test(m)) porque = "O motor 3D não está instalado. Feche o MiraCoach e abra de novo pelo atalho.";
     else if (/90 s/.test(m)) porque = "Ele demorou demais para abrir. " + DRIVER;
     else porque = "Ele fechou ao abrir, o que quase sempre é driver de vídeo ausente ou antigo. " + DRIVER;
     if (!temWebgl()) porque += " O Windows também está sem aceleração de vídeo, então nem o motor web vai rodar até instalar o driver.";

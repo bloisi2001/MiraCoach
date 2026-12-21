@@ -4,12 +4,20 @@ Trainer de mira, tracker e coach em um app só, feito sobre o [openVaim 1.6.0](h
 
 ## Instalar (Windows 10 ou 11)
 
-1. Baixe este repositório em um lugar com pelo menos 25 GB livres, de um destes jeitos:
-   - Com Git: `git clone https://github.com/bloisi2001/MiraCoach.git`
-   - Sem Git: no GitHub, clique em **Code > Download ZIP** e extraia.
-2. Dê dois cliques em `INSTALAR.bat`. Ele instala o Node.js e o Git se faltarem (o Windows pede permissão), baixa o trainer e encaixa a plataforma.
-3. O mesmo script baixa o motor 3D e os mapas da release oficial do openVaim: cerca de 3,1 GB, que ocupam 16 GB em disco. Cada arquivo é conferido, e se a internet cair basta rodar de novo. Não é preciso instalar o openVaim.
-4. Abra com `INICIAR.bat`. Se o MiraCoach ainda não estiver instalado, ele chama o instalador sozinho.
+1. Baixe o `MiraCoach-Setup.exe` da [última versão](https://github.com/bloisi2001/MiraCoach/releases/latest) e abra.
+2. Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações > Executar assim mesmo**. O aviso aparece porque o executável não tem assinatura digital paga.
+3. Escolha a pasta. Precisa de uns 25 GB livres. O instalador baixa o Electron, o trainer e o motor 3D com os mapas. Cada arquivo é conferido, e se a internet cair basta abrir de novo que ele continua.
+4. No fim ficam atalhos **MiraCoach** na área de trabalho e no menu Iniciar.
+
+Não é preciso instalar Node.js, Git nem o openVaim.
+
+## Atualizar
+
+Abra sempre pelo atalho **MiraCoach**. A cada abertura ele procura uma versão nova no GitHub, baixa só o que mudou e abre o jogo. Sem internet, abre a versão instalada.
+
+Para conferir todos os arquivos do trainer, abra pelo terminal com `MiraCoach.exe --conferir`.
+
+**Quem instalou pelo `git clone` antigo**: baixe o `MiraCoach-Setup.exe`, renomeie para `MiraCoach.exe` e coloque dentro da pasta do MiraCoach. O motor e as chaves já baixados são mantidos. Numa pasta com `.git`, ele não troca o código: atualize com `git pull`.
 
 ## Ligar o tracker e o coach
 
@@ -23,7 +31,7 @@ As chaves ficam cifradas pelo Windows em `dados/`. O coach também funciona sem 
 
 ## Passar para amigos
 
-Dê acesso a este repositório ou mande um zip dele, **sem** as pastas `trainer/`, `motor/` e `dados/`. Cada pessoa baixa o trainer do repositório original e usa as próprias chaves.
+Mande o link da [última versão](https://github.com/bloisi2001/MiraCoach/releases/latest). Cada pessoa usa as próprias chaves.
 
 ## O que muda no trainer
 
@@ -34,11 +42,13 @@ O MiraCoach abre o trainer em português e tira os botões de doação da tela. 
 - Plano e situação de cada fase: [PLANO-DE-DESENVOLVIMENTO.md](PLANO-DE-DESENVOLVIMENTO.md).
 - Testes: `node --test plataforma/testes/tudo.test.cjs`.
 - Conferir o encaixe no trainer: `node aplicar.mjs --checar`.
+- Gerar o executável: `cd instalador && npm ci && npm run build`. Sai em `instalador/dist/`.
+- Publicar uma versão: mude `versao` em `versao.json`, faça o commit e crie a tag com o mesmo número (`git tag v0.4.1 && git push --tags`). O GitHub gera o `MiraCoach-Setup.exe` e o `miracoach-codigo.zip` e publica a release. Todo mundo recebe na próxima vez que abrir.
 
 ## Se algo falhar
 
-- **"O trecho esperado não está em..."**: apague a pasta `trainer` e rode `INSTALAR.bat` de novo.
-- **"Preparação falhou" ou a rodada não abre**: quase sempre é o driver da placa de vídeo. Sem ele, o Windows usa o "Adaptador de Vídeo Básico da Microsoft" e nenhum motor 3D roda. Instale o driver da [AMD](https://www.amd.com/pt/support/download/drivers.html), da [NVIDIA](https://www.nvidia.com/pt-br/drivers/) ou da [Intel](https://www.intel.com.br/content/www/br/pt/support/detect.html) e reinicie o PC. O `INSTALAR.bat` mostra qual placa o Windows está usando. Se só o motor 3D novo falhar, a rodada passa sozinha para o motor web e o Coach diz o motivo. O registro fica em `dados/trainer/AimTrainer/native-round.log`.
+- **"O trecho esperado não está em..."**: abra pelo terminal com `MiraCoach.exe --conferir`. Ele baixa de novo os arquivos do trainer que estiverem diferentes.
+- **"Preparação falhou" ou a rodada não abre**: quase sempre é o driver da placa de vídeo. Sem ele, o Windows usa o "Adaptador de Vídeo Básico da Microsoft" e nenhum motor 3D roda. Instale o driver da [AMD](https://www.amd.com/pt/support/download/drivers.html), da [NVIDIA](https://www.nvidia.com/pt-br/drivers/) ou da [Intel](https://www.intel.com.br/content/www/br/pt/support/detect.html) e reinicie o PC. O instalador avisa quando o Windows está sem o driver. Se só o motor 3D novo falhar, a rodada passa sozinha para o motor web e o Coach diz o motivo. O registro fica em `dados/trainer/AimTrainer/native-round.log`.
 - **Porta em uso**: feche outra janela do MiraCoach.
 
 ## Avisos

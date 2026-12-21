@@ -39,7 +39,11 @@ REGRAS["site/local/native-game-bridge.mjs"] = [['      // native-only-v1 (16 Dec
 REGRAS["site/next/js/OkAdunfX.js"] = JOGO; REGRAS["site/_assets/r20261021-1/next/js/OkAdunfX.js"] = JOGO;
 const prontos = [];
 for (const [arq, regras] of Object.entries(REGRAS)) {
-  const f = path.join(app, arq); let s = fs.readFileSync(f, "utf8"); const crlf = s.includes("\r\n"); if (crlf) s = s.replaceAll("\r\n", "\n");
+  // Parte sempre do arquivo original (guardado na primeira vez), para uma versão nova da plataforma poder mudar as regras.
+  const f = path.join(app, arq), original = path.join(raiz, "trainer", ".miracoach-original", "app", arq);
+  let s = fs.existsSync(original) ? fs.readFileSync(original, "utf8") : fs.readFileSync(f, "utf8");
+  if (!fs.existsSync(original) && !s.includes("miracoach") && !checar) { fs.mkdirSync(path.dirname(original), { recursive: true }); fs.copyFileSync(f, original); }
+  const crlf = s.includes("\r\n"); if (crlf) s = s.replaceAll("\r\n", "\n");
   for (const [de, para] of regras) {
     if (s.split(para).length === 2) continue; // já aplicado
     if (s.split(de).length !== 2) { console.error(`Parei: o trecho esperado não está em ${arq}.\n  ${de.trim().slice(0, 90)}\nNada foi alterado.`); process.exit(1); }
