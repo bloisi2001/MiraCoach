@@ -31,4 +31,12 @@ if (spawnSync(process.execPath, ["--test", path.join("plataforma", "testes", "tu
 let motorOk = false;
 try { motorOk = await (await import("./plataforma/baixar-motor.mjs")).baixarMotor(); }
 catch (e) { console.warn(`\nO motor 3D não foi baixado: ${e.message}\nO MiraCoach abre assim mesmo, com o motor antigo. Rode o INSTALAR.bat de novo para continuar o download.`); }
+// Placa de vídeo: sem o driver dela, o Windows usa um adaptador básico e nenhum dos motores 3D abre.
+if (process.platform === "win32") {
+  const r = spawnSync("powershell", ["-NoProfile", "-Command", "(Get-CimInstance Win32_VideoController | Where-Object { $_.Status -eq 'OK' -or $_.ConfigManagerErrorCode -eq 0 }).Name"], { encoding: "utf8" });
+  const placas = String(r.stdout || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  const reais = placas.filter((n) => !/microsoft basic|basic display|basic render|remote display/i.test(n));
+  if (placas.length) console.log(`\nPlaca de vídeo: ${placas.join(", ")}`);
+  if (r.status === 0 && !reais.length) console.log("\nATENÇÃO: o driver da placa de vídeo não está instalado, e sem ele o trainer não desenha as rodadas (\"Preparação falhou\").\nInstale o driver e reinicie o PC:\n  AMD: https://www.amd.com/pt/support/download/drivers.html\n  NVIDIA: https://www.nvidia.com/pt-br/drivers/\n  Intel: https://www.intel.com.br/content/www/br/pt/support/detect.html");
+}
 console.log(motorOk ? "\nTudo pronto. Abra com INICIAR.bat." : "\nInstalado sem o motor 3D novo. Abra com INICIAR.bat.");

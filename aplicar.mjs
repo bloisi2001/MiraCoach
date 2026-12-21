@@ -1,4 +1,4 @@
-// Encaixa a plataforma no clone do trainer. Só muda 6 arquivos, e para se algum trecho não for o esperado.
+// Encaixa a plataforma no clone do trainer. Só muda 7 arquivos, e para se algum trecho não for o esperado.
 // Uso: node aplicar.mjs            (aplica; pode repetir)
 //      node aplicar.mjs --checar   (só confere)
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
@@ -32,6 +32,8 @@ const JOGO = [
   ['const wt=up(G,Yn.value,zn);In();', 'const wt=up(G,Yn.value,zn);globalThis.__coachRound?.(wt,ge,zn,gt);/* miracoach */In();'],
   ['const wt=up(G,Yn.value,zn),pn=Gt.value?.workshop??null;', 'const wt=up(G,Yn.value,zn);globalThis.__coachRound?.(wt,ge,zn,gt);/* miracoach */const pn=Gt.value?.workshop??null;'],
 ];
+// Se o motor 3D novo falhar ao abrir a rodada, a rodada segue no motor web e o Coach explica o motivo.
+REGRAS["site/local/native-game-bridge.mjs"] = [['      // native-only-v1 (16 Dec 2026, user test): no switch to the web engine; the load error shows instead.\n      throw err;\n', '      // miracoach: troca para o motor web em vez de parar em "Preparation failed".\n      globalThis.__coachMotorFalhou?.(err?.message);\n      toWeb("native load failed");\n      return web.engine.prepareScenario(report, signal);\n']];
 REGRAS["site/next/js/OkAdunfX.js"] = JOGO; REGRAS["site/_assets/r20261021-1/next/js/OkAdunfX.js"] = JOGO;
 const prontos = [];
 for (const [arq, regras] of Object.entries(REGRAS)) {

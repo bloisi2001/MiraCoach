@@ -38,7 +38,7 @@ O MiraCoach abre o trainer em português e tira os botões de doação da tela. 
 ## Se algo falhar
 
 - **"O trecho esperado não está em..."**: apague a pasta `trainer` e rode `INSTALAR.bat` de novo.
-- **A rodada não abre**: veja em Ajustes se o motor 3D está pronto. Se não estiver, rode `INSTALAR.bat` de novo. O registro fica em `dados/trainer/AimTrainer/native-round.log`.
+- **"Preparação falhou" ou a rodada não abre**: quase sempre é o driver da placa de vídeo. Sem ele, o Windows usa o "Adaptador de Vídeo Básico da Microsoft" e nenhum motor 3D roda. Instale o driver da [AMD](https://www.amd.com/pt/support/download/drivers.html), da [NVIDIA](https://www.nvidia.com/pt-br/drivers/) ou da [Intel](https://www.intel.com.br/content/www/br/pt/support/detect.html) e reinicie o PC. O `INSTALAR.bat` mostra qual placa o Windows está usando. Se só o motor 3D novo falhar, a rodada passa sozinha para o motor web e o Coach diz o motivo. O registro fica em `dados/trainer/AimTrainer/native-round.log`.
 - **Porta em uso**: feche outra janela do MiraCoach.
 
 ## Avisos
