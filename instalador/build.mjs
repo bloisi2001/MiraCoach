@@ -16,10 +16,11 @@ zip.end();
 await new Promise((ok, erro) => zip.outputStream.pipe(fs.createWriteStream(path.join(dist, "miracoach-codigo.zip"))).on("close", ok).on("error", erro));
 fs.copyFileSync(path.join(dist, "miracoach-codigo.zip"), path.join(dist, "codigo.zip"));
 
-// 2. O executável: o launcher num arquivo só, com o código embutido para a primeira instalação.
+// 2. O executável. Sem bytecode: o bytecode gerado no Linux é recusado pelo Node do Windows.
+// o launcher num arquivo só, com o código embutido para a primeira instalação.
 await esbuild.build({ entryPoints: [path.join(aqui, "launcher.cjs")], bundle: true, platform: "node", target: "node22", format: "cjs", outfile: path.join(dist, "launcher.cjs"), logLevel: "warning" });
 fs.writeFileSync(path.join(dist, "package.json"), JSON.stringify({ name: "miracoach", version: versao, bin: "launcher.cjs", pkg: { assets: ["codigo.zip"] } }));
 const pkg = path.join(aqui, "node_modules", ".bin", process.platform === "win32" ? "pkg.cmd" : "pkg");
-execFileSync(pkg, [dist, "--targets", "node22-win-x64", "--output", path.join(dist, "MiraCoach-Setup.exe"), "--compress", "GZip"], { stdio: "inherit", shell: process.platform === "win32" });
+execFileSync(pkg, [dist, "--targets", "node22-win-x64", "--output", path.join(dist, "MiraCoach-Setup.exe"), "--compress", "GZip", "--no-bytecode", "--public-packages", "*", "--public"], { stdio: "inherit", shell: process.platform === "win32" });
 for (const f of ["launcher.cjs", "package.json", "codigo.zip"]) fs.rmSync(path.join(dist, f));
 console.log(`MiraCoach ${versao}: dist/MiraCoach-Setup.exe e dist/miracoach-codigo.zip`);
