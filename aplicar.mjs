@@ -15,6 +15,8 @@ const REGRAS = {
     ['mainWindow = createWindow(ORIGIN + START_PATH);', 'mainWindow = createWindow(ORIGIN + "/coach/"); /* miracoach */'],
   ],
   "native-round.js": [
+    // Sem isto, fora do instalador oficial o motor procura os gráficos (assets-local) numa pasta de desenvolvimento que não existe.
+    ['const NATIVE_ROOT = PACKAGED ?', 'const NATIVE_ROOT = process.env.AIM_NATIVE_ROOT /* miracoach */ ? process.env.AIM_NATIVE_ROOT : PACKAGED ?'],
     ['const UPSTREAM = (PACKAGED ?', 'const UPSTREAM = (process.env.MIRACOACH_UPSTREAM /* miracoach */ ? process.env.MIRACOACH_UPSTREAM : PACKAGED ?'],
     ['    if (m.type === "result") {\n      if (m.runFile)', '    if (m.type === "result") {\n      try { require("../../plataforma/index.cjs").noElectron().resultadoNativo(m); } catch (err) { log(`miracoach: ${err.message}`); } /* miracoach */\n      if (m.runFile)'],
   ],
