@@ -36,8 +36,7 @@ exit /b 0
 :winget
 where winget >nul 2>nul || exit /b 1
 winget install --id %1 -e --silent --accept-package-agreements --accept-source-agreements
-rem 0 = instalou; -1978335189 = ja estava instalado e atualizado
-if errorlevel 1 if not errorlevel 0 exit /b 1
+rem O resultado e conferido depois, procurando o programa
 exit /b 0
 
 :caminhos
@@ -49,7 +48,8 @@ exit /b 0
 
 :reabrir
 echo.
-echo Instalado. Feche esta janela e abra o INSTALAR.bat de novo para continuar.
+echo Feche esta janela e abra o INSTALAR.bat de novo para continuar.
+echo Se a mensagem voltar, instale manualmente: Node.js LTS em https://nodejs.org e Git em https://git-scm.com
 pause
 exit /b 1
 
