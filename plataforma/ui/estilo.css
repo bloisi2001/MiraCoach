@@ -86,7 +86,7 @@ input:not([type=checkbox]),select{min-height:48px;padding:0 14px;border:0;border
 @media(max-width:900px){:root{--topo:auto}.topo{flex-wrap:wrap;gap:8px 16px;padding:10px 16px;position:static}nav{order:3;flex-basis:100%}nav a{margin:0;padding:8px 14px}.lobby{grid-template-columns:1fr}.lado,.lado>div{clip-path:none;margin:0}.lado{padding-top:4px;order:2}.treino{padding-right:20px}.chamada{padding:120px 20px 34px}.perfil,.duas,.ajustes{grid-template-columns:1fr;gap:40px}.rodada{grid-template-columns:84px 1fr;gap:4px 14px;padding:0 12px 0 0}.rodada .foto{grid-row:1/4}.partida{grid-template-columns:110px 46px 1fr auto;gap:10px}.partida span{display:none}.achado{grid-template-columns:1fr}.achado>.foto{min-height:110px;clip-path:none}.achado>div:last-child{padding:20px}.lobby>.agente,.faixa .agente{display:none}.faixa .acoes{padding:0;margin:0}.corpo{padding-inline:16px}.eu{margin-left:auto}}
 /* Estatísticas e coach */
 .faixa .rr{margin-top:16px;width:min(340px,70vw)}.rrtopo{display:flex;align-items:baseline;gap:14px;margin-bottom:10px}.rr .num{font-size:24px}.rr .trilho b{display:none}
-.estat>section{margin-top:52px}.estat>section:first-child{margin-top:0}.estat>section+.barra{margin-top:44px}.estat .numeros dt{white-space:nowrap}@media(min-width:1150px){.estat .numeros{grid-template-columns:repeat(8,1fr)}}.barra{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px 24px;margin-bottom:28px;border-bottom:1px solid var(--linha2)}
+.estat>section{margin-top:52px}.estat>section:first-child{margin-top:0}.estat>section+.barra{margin-top:44px}.estat .numeros dt{white-space:nowrap}@media(min-width:1150px){.estat .numeros{grid-template-columns:repeat(8,1fr)}.estat .rivalperfil .numeros{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}.barra{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px 24px;margin-bottom:28px;border-bottom:1px solid var(--linha2)}
 .abas{display:flex;flex-wrap:wrap;gap:0 26px}.abas button{min-height:48px;padding:0;background:none;clip-path:none;color:var(--calmo);border-bottom:3px solid transparent;font-size:19px}.abas button:hover{color:#fff}.abas button[aria-selected=true]{color:#fff;border-color:var(--verm)}
 .filtros{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:8px}.filtros select{width:auto;min-height:40px;font-size:15px}
 td{font-size:16px}td .num{font-size:22px}td.v,td.d{font-weight:600}.comimg{display:flex;align-items:center;gap:12px;font-weight:600}.comimg img{width:40px;height:40px;background:var(--alto2)}.armatab{width:120px;height:36px;object-fit:contain}
@@ -103,3 +103,13 @@ td{font-size:16px}td .num{font-size:22px}td.v,td.d{font-weight:600}.comimg{displ
 @media(max-width:1250px){.partida{grid-template-columns:150px 50px 1fr 130px 120px 70px}}
 @media(max-width:900px){.tres{grid-template-columns:1fr}.partida{grid-template-columns:110px 46px 1fr auto}.estat .filtros select{flex:1}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Adversários da partida */
+.rivais{margin-top:22px}.rivais h2 small{font-size:15px;font-weight:400;margin-left:8px}
+.rival{display:grid;grid-template-columns:44px minmax(150px,1.4fr) 44px repeat(4,minmax(70px,1fr));gap:12px;align-items:center;width:100%;text-align:left;background:var(--alto2,#141821);border:0;border-left:3px solid transparent;color:inherit;padding:10px 14px;margin-top:6px;cursor:pointer;font:inherit}
+.rival:hover,.rival.on{border-left-color:var(--verm)}.rival img{width:44px;height:44px}.rival .quem{display:flex;flex-direction:column;min-width:0}.rival .quem b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rival small{display:block;color:var(--calmo);font-size:13px}.rival .num{font-size:20px}.rival .placar .num{font-size:24px}
+.trocas{padding:12px 18px 16px 62px;background:#0a0d12}.trocas ol{margin:0;padding-left:18px}.trocas li{padding:3px 0}.trocas li.v::marker{color:var(--verde,#3ddc97)}.trocas li.d::marker{color:var(--verm)}
+.eloi.mini{width:34px;height:34px}.eloi.mini img{width:34px;height:34px}
+.rivalperfil{display:block;margin-top:12px;padding:14px 16px;border:1px solid #272d39}.rivalperfil>*{display:block;margin:8px 0}.rivalperfil>dl.numeros{display:grid}.rivalperfil .eloi{display:inline-flex;vertical-align:middle;margin-right:6px}.rivalperfil h3{margin:0 0 6px}.rivalperfil .numeros dd{font-size:22px}
+@media (max-width:900px){.rival{grid-template-columns:44px 1fr auto;}.rival>span:nth-child(n+4){display:none}.rival .placar{display:block!important}}

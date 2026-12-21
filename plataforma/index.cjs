@@ -4,7 +4,7 @@ const fs = require("node:fs"), path = require("node:path");
 const treino = require("./core/treino.cjs"), partidas = require("./core/partidas.cjs"), diagnostico = require("./core/diagnostico.cjs");
 const coach = require("./core/coach.cjs"), motor = require("./core/motor.cjs"), { TREINOS } = require("./core/catalogo.cjs");
 const UI = path.join(__dirname, "ui");
-const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
+const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".ico": "image/vnd.microsoft.icon" };
 
 function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), agora = () => Date.now(), escolherPasta, plataforma }) {
   const g = require("./core/guarda.cjs").criar(pasta, cifra);
@@ -12,7 +12,7 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
   const mudarConfig = (m) => g.gravar("config.json", { ...config(), ...m });
   let achado = motor.procurar(config().pastaMotor, { plataforma });
   if (achado?.pronto) Object.assign(process.env, { AIM_NATIVE_ROOT: achado.native, AIM_NATIVE_EXE: achado.exe, MIRACOACH_UPSTREAM: achado.resources });
-  let nativo = null, importando = null, ocupado = false;
+  let nativo = null, importando = null, ocupado = false; const perfis = new Map();
 
   let cache = null; // as partidas guardam cada round; ler o arquivo a cada pedido seria lento
   const todasAsPartidas = () => (cache ||= g.ler("partidas.json", []));
@@ -20,11 +20,11 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
   const listaPartidas = () => todasAsPartidas().filter((m) => m.v === partidas.VERSAO); // o formato antigo não tem os rounds
   const ehRanqueada = (m) => /competitive/i.test(m.filaId + m.fila);
   const paraAnalise = () => { const l = listaPartidas(), r = l.filter(ehRanqueada); return (r.length >= 5 ? r : l).slice(0, 40); }; // as mais recentes valem mais
-  const publica = ({ rs, ref, armas, distancia, ...m }) => m;
+  const publica = ({ rs, ref, armas, distancia, jg, ...m }) => m;
   function painel() {
     const rodadas = g.rodadas(), resumo = partidas.resumo(paraAnalise(), config().elo?.tier), diag = diagnostico.diagnosticar(rodadas, resumo, agora());
     const dia = new Date(agora()).toDateString(); let plano = g.ler("plano.json", null);
-    if (!plano || plano.dia !== dia || plano.tipo === "avaliacao") { plano = { dia, ...diagnostico.montarPlano(diag, rodadas, agora()) }; g.gravar("plano.json", plano); }
+    if (!plano || plano.dia !== dia || plano.tipo === "avaliacao" || plano.versao !== diagnostico.VERSAO_PLANO) { plano = { dia, ...diagnostico.montarPlano(diag, rodadas, agora()) }; g.gravar("plano.json", plano); }
     else for (const i of plano.itens) i.feitas = Math.min(i.vezes, rodadas.filter((r) => r.codigo === i.codigo && new Date(r.em).toDateString() === dia).length);
     return { rodadas, resumo, diag, plano };
   }
@@ -54,7 +54,8 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
       if (n?.assistida) return { ignorada: true }; // replay de outra pessoa não conta
       const r = treino.rodada(b, n?.tiros || null, agora()); if (!r) return { ignorada: true };
       const antes = g.rodadas().filter((x) => x.codigo === r.codigo && x.codigo); g.novaRodada(r);
-      return { dica: treino.dicaDaRodada(r), recorde: antes.length ? r.pontos > Math.max(...antes.map((x) => x.pontos)) : false };
+      const meta = diagnostico.conferirMeta(g.ler("plano.json", null), r);
+      return { dica: [meta, treino.dicaDaRodada(r)].filter(Boolean).join(" "), meta, recorde: antes.length ? r.pontos > Math.max(...antes.map((x) => x.pontos)) : false };
     },
     "POST config": (b) => {
       const m = {};
@@ -69,7 +70,30 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
       const todas = listaPartidas(), l = partidas.filtrar(todas, { ultimas: Number(b.ultimas) || 0, mapa: String(b.mapa || ""), agente: String(b.agente || "") }), nomes = (k) => [...new Set(todas.map((m) => m[k]))].sort();
       return { resumo: partidas.resumo(l, config().elo?.tier), partidas: l.slice(0, 60).map(publica), mapas: nomes("mapa"), agentes: nomes("agente"), total: todas.length };
     },
-    "POST partida": (b) => { const m = listaPartidas().find((x) => x.id === b.id); if (!m) throw new Error("Partida não encontrada."); const { ref, ...resto } = m; return { ...resto, resumo: partidas.resumo([m], m.rank) }; },
+    "POST partida": async (b) => {
+      const m = listaPartidas().find((x) => x.id === b.id); if (!m) throw new Error("Partida não encontrada.");
+      // Partidas guardadas antes da lista de jogadores: busca de novo uma vez para trazer adversários e duelos.
+      let erroJogadores = null;
+      if (!m.jg) {
+        const c = config(), chave = g.segredo("henrik"), [nome, tag] = String(c.riotId || "").split("#");
+        if (chave && nome) try {
+          const nova = await partidas.buscarPartida({ id: m.id, regiao: c.regiao || "br", nome, tag, chave, fetchImpl });
+          if (nova?.jg) { m.jg = nova.jg; gravarPartidas(todasAsPartidas().map((x) => (x.id === m.id ? { ...x, jg: nova.jg } : x))); }
+        } catch (e) { erroJogadores = e.message; }
+      }
+      const { ref, ...resto } = m; return { ...resto, erroJogadores, resumo: partidas.resumo([m], m.rank) };
+    },
+    // Perfil de outro jogador (adversário ou aliado de uma partida): elo e últimas ranqueadas. Guardado por 30 minutos.
+    "POST perfil": async (b) => {
+      const nome = String(b.nome || "").slice(0, 32), tag = String(b.tag || "").slice(0, 8), chave = g.segredo("henrik");
+      if (!nome || !tag) throw new Error("Jogador sem Riot ID.");
+      if (!chave) throw new Error("Falta a chave do HenrikDev em Ajustes.");
+      const k = `${nome}#${tag}`.toLowerCase(), cache = perfis.get(k); if (cache && agora() - cache.em < 30 * 60000) return cache.p;
+      const p = await partidas.perfil({ nome, tag, regiao: config().regiao || "br", chave, fetchImpl });
+      // O histórico com você vem das suas partidas guardadas.
+      const juntos = listaPartidas().filter((m) => (m.jg || []).some((j) => `${j.nome}#${j.tag}`.toLowerCase() === k)).map((m) => { const j = m.jg.find((x) => `${x.nome}#${x.tag}`.toLowerCase() === k); return { id: m.id, em: m.em, mapa: m.mapa, venceu: m.venceu, placar: m.placar, time: j.time, agente: j.agente, matei: j.duelo?.matei ?? null, morri: j.duelo?.morri ?? null }; });
+      const r = { ...p, juntos }; perfis.set(k, { em: agora(), p: r }); return r;
+    },
     "POST importar": async (b) => {
       const c = config(), chave = g.segredo("henrik");
       if (!c.riotId) throw new Error("Preencha o Riot ID em Ajustes.");
@@ -138,7 +162,7 @@ function criar({ pasta, cifra, fetchImpl = (...a) => globalThis.fetch(...a), ago
     const elo = /^\/coach\/elo\/(\d{1,2})\.png$/.exec(caminho);
     if (elo) { const b = await iconeDoElo(Number(elo[1])); if (!b) { res.writeHead(404).end(); return true; } res.writeHead(200, { "Content-Type": "image/png", "Content-Length": b.length, "Cache-Control": "max-age=86400" }); res.end(b); return true; }
     const nome = caminho === "/coach/" ? "index.html" : caminho.slice(7);
-    if (!/^[a-z-]+\.(html|js|css)$/.test(nome) || !fs.existsSync(path.join(UI, nome))) { res.writeHead(404).end(); return true; }
+    if (!/^[a-z-]+\.(html|js|css|png|ico)$/.test(nome) || !fs.existsSync(path.join(UI, nome))) { res.writeHead(404).end(); return true; }
     const b = fs.readFileSync(path.join(UI, nome));
     res.writeHead(200, { "Content-Type": TIPOS[path.extname(nome)], "Content-Length": b.length, "Cache-Control": "no-cache" }); res.end(b); return true;
   }

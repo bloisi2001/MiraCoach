@@ -20,7 +20,22 @@ fs.copyFileSync(path.join(dist, "miracoach-codigo.zip"), path.join(dist, "codigo
 // o launcher num arquivo só, com o código embutido para a primeira instalação.
 await esbuild.build({ entryPoints: [path.join(aqui, "launcher.cjs")], bundle: true, platform: "node", target: "node22", format: "cjs", outfile: path.join(dist, "launcher.cjs"), logLevel: "warning" });
 fs.writeFileSync(path.join(dist, "package.json"), JSON.stringify({ name: "miracoach", version: versao, bin: "launcher.cjs", pkg: { assets: ["codigo.zip"] } }));
+// O Node do Windows ganha o ícone e os dados de versão antes de o pkg juntar o código nele
+// (mexer no exe depois do pkg desloca o código embutido e estraga o arquivo).
+const { need } = await import("@yao-pkg/pkg-fetch"), ResEdit = await import("resedit");
+const baseNode = await need({ nodeRange: "node22", platform: "win", arch: "x64" });
+const exe = ResEdit.NtExecutable.from(fs.readFileSync(baseNode), { ignoreCert: true }), res = ResEdit.NtExecutableResource.from(exe);
+const icone = ResEdit.Data.IconFile.from(fs.readFileSync(path.join(aqui, "recursos", "miracoach.ico")));
+ResEdit.Resource.IconGroupEntry.replaceIconsForResource(res.entries, 1, 1033, icone.icons.map((i) => i.data));
+const info = ResEdit.Resource.VersionInfo.fromEntries(res.entries)[0] || ResEdit.Resource.VersionInfo.createEmpty();
+const [a, b, c] = versao.split(".").map(Number);
+info.setFileVersion(a, b, c, 0, 1033); info.setProductVersion(a, b, c, 0, 1033);
+info.setStringValues({ lang: 1033, codepage: 1200 }, { FileDescription: "MiraCoach", ProductName: "MiraCoach", CompanyName: "MiraCoach", OriginalFilename: "MiraCoach.exe", InternalName: "MiraCoach", LegalCopyright: "MiraCoach (MIT)", FileVersion: versao, ProductVersion: versao });
+info.removeStringValue({ lang: 1033, codepage: 1200 }, "Comments");
+info.outputToResourceEntries(res.entries); res.outputResource(exe);
+const nodeComIcone = path.join(dist, "node-base.exe"); fs.writeFileSync(nodeComIcone, Buffer.from(exe.generate()));
+
 const pkg = path.join(aqui, "node_modules", ".bin", process.platform === "win32" ? "pkg.cmd" : "pkg");
-execFileSync(pkg, [dist, "--targets", "node22-win-x64", "--output", path.join(dist, "MiraCoach-Setup.exe"), "--compress", "GZip", "--no-bytecode", "--public-packages", "*", "--public"], { stdio: "inherit", shell: process.platform === "win32" });
-for (const f of ["launcher.cjs", "package.json", "codigo.zip"]) fs.rmSync(path.join(dist, f));
+execFileSync(pkg, [dist, "--targets", "node22-win-x64", "--output", path.join(dist, "MiraCoach-Setup.exe"), "--compress", "GZip", "--no-bytecode", "--public-packages", "*", "--public"], { stdio: "inherit", shell: process.platform === "win32", env: { ...process.env, PKG_NODE_PATH: nodeComIcone } });
+for (const f of ["launcher.cjs", "package.json", "codigo.zip", "node-base.exe"]) fs.rmSync(path.join(dist, f));
 console.log(`MiraCoach ${versao}: dist/MiraCoach-Setup.exe e dist/miracoach-codigo.zip`);

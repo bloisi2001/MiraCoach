@@ -1,5 +1,6 @@
 // Lê partidas da API não oficial HenrikDev (v4). Do próprio jogador guarda o detalhe de cada round;
-// dos outros nove, só somas por elo, sem nome nem identificador, para saber a média real de cada elo.
+// dos outros nove, o placar da partida (o mesmo que aparece no fim do jogo) e os duelos com você,
+// e, à parte, somas por elo sem nome para saber a média real de cada elo.
 "use strict";
 const VERSAO = 3, TROCA_MS = 5000, PERTO_M = 15, MINIMO_REF = 15;
 const ELOS = ["Iron", "Bronze", "Silver", "Gold", "Platinum", "Diamond", "Ascendant", "Immortal", "Radiant"];
@@ -79,7 +80,52 @@ function normalizar(m, nome, tag) {
     const l = rodadasDe(p), g = (saida.ref[elo] ||= { j: 0 });
     for (const [k, v] of Object.entries({ j: 1, r: rounds.length, k: q.kills, d: q.deaths, a: q.assists, sc: q.score, dn: q.damage?.dealt, hs: q.headshots, ti: (q.headshots || 0) + (q.bodyshots || 0) + (q.legshots || 0), ka: soma(l, "ka"), fk: soma(l, "fk"), fd: soma(l, "fd"), tr: soma(l, "tr"), m: soma(l, "m"), vm: l.filter((x) => x.van > 0).length })) g[k] = (g[k] || 0) + (v || 0);
   }
+  saida.jg = jogadoresDe(m, eu, rounds, kills);
   return saida;
+}
+
+// Os outros nove: placar e, contra os adversários, cada duelo com você (quem matou, arma, distância e dano trocado).
+function jogadoresDe(m, eu, rounds, kills) {
+  const jogadores = m?.players || [], nRounds = Math.max(1, rounds.length);
+  const base = rounds[0]?.id === 1 || (!rounds.some((r) => r?.id === 0) && kills.length && Math.min(...kills.map((k) => k.round)) === 1) ? 1 : 0;
+  return jogadores.filter((p) => p !== eu && p?.puuid).map((p) => {
+    const q = p.stats || {}, tiros = (q.headshots || 0) + (q.bodyshots || 0) + (q.legshots || 0), inimigo = !igual(p.team_id, eu.team_id);
+    const j = { nome: String(p.name || "?"), tag: String(p.tag || ""), time: inimigo ? "inimigo" : "aliado", agente: p.agent?.name || "?", rank: p.tier?.name || "",
+      k: q.kills || 0, d: q.deaths || 0, a: q.assists || 0, acs: Math.round((q.score || 0) / nRounds), adr: Math.round((q.damage?.dealt || 0) / nRounds), hs: pct(q.headshots || 0, tiros) };
+    if (!inimigo) return j;
+    const duelos = [];
+    for (const k of kills) {
+      const eu1 = k.killer.puuid === eu.puuid && k.victim.puuid === p.puuid, ele = k.killer.puuid === p.puuid && k.victim.puuid === eu.puuid; if (!eu1 && !ele) continue;
+      const d = metros((k.player_locations || []).find((x) => x.player?.puuid === k.killer.puuid)?.location, k.location);
+      duelos.push({ n: k.round - base + 1, eu: eu1 ? 1 : 0, arma: k.weapon?.name || "Habilidade", m: d === null ? null : Math.round(d), s: Math.round((k.time_in_round_in_ms || 0) / 1000) });
+    }
+    let dei = 0, levei = 0, cabeca = 0;
+    for (const r of rounds) for (const st of r?.stats || []) for (const ev of st.damage_events || []) {
+      if (st.player?.puuid === eu.puuid && ev.player?.puuid === p.puuid) { dei += ev.damage || 0; cabeca += ev.headshots || 0; }
+      if (st.player?.puuid === p.puuid && ev.player?.puuid === eu.puuid) levei += ev.damage || 0;
+    }
+    return { ...j, duelo: { matei: duelos.filter((x) => x.eu).length, morri: duelos.filter((x) => !x.eu).length, dei, levei, cabeca, lances: duelos.sort((a, b) => a.n - b.n || a.s - b.s) } };
+  }).sort((a, b) => (a.time === b.time ? b.acs - a.acs : a.time === "inimigo" ? -1 : 1));
+}
+
+// Perfil de qualquer jogador pelo Riot ID: elo e as últimas ranqueadas dele, com as mesmas contas das suas.
+async function perfil({ nome, tag, regiao, chave, fetchImpl = fetch }) {
+  const id = `${encodeURIComponent(nome)}/${encodeURIComponent(tag)}`;
+  let conta = null; try { conta = (await pedir(`v1/account/${id}`, chave, fetchImpl))?.data; } catch (e) { if ([401, 403, 404, 429].includes(e.status)) throw e; }
+  const reg = REGIOES.includes(String(conta?.region || "").toLowerCase()) ? String(conta.region).toLowerCase() : regiao;
+  const elo = await buscarElo({ nome, tag, regiao: reg, chave, fetchImpl });
+  let lista = [];
+  try { const c = await pedir(`v4/matches/${reg}/pc/${id}?size=10&mode=competitive`, chave, fetchImpl); lista = (Array.isArray(c?.data) ? c.data : []).map((m) => { try { return normalizar(m, nome, tag); } catch { return null; } }).filter(Boolean); }
+  catch (e) { if ([401, 403, 429].includes(e.status)) throw e; }
+  const r = lista.length ? resumo(lista, elo?.tier) : null;
+  return { nome, tag, nivel: conta?.account_level ?? null, cartao: conta?.card || null, elo, partidas: lista.length,
+    geral: r ? { vitoria: r.vitoria, kd: r.kd, acs: r.acs, adr: r.adr, hs: r.hs, kast: r.kast, abertura: r.abertura, fdr: r.fdr, clutchPct: r.clutchPct } : null, agentes: (r?.agentes || []).slice(0, 3), mapas: (r?.mapas || []).slice(0, 3),
+    ultimas: lista.slice(0, 10).map((m) => ({ mapa: m.mapa, agente: m.agente, venceu: m.venceu, placar: m.placar, kills: m.kills, deaths: m.deaths, assists: m.assists, acs: Math.round(m.score / Math.max(1, m.rounds)), em: m.em })) };
+}
+// Uma partida pelo id (para partidas guardadas antes de existirem os adversários).
+async function buscarPartida({ id, regiao, nome, tag, chave, fetchImpl = fetch }) {
+  const c = await pedir(`v4/match/${regiao}/${encodeURIComponent(id)}`, chave, fetchImpl);
+  return normalizar(c?.data, nome, tag);
 }
 
 // Compara você com a média do seu elo e do próximo, medida nas suas próprias partidas.
@@ -178,4 +224,4 @@ async function buscarElo({ nome, tag, regiao, chave, fetchImpl = fetch }) {
     return { tier: c.tier.name, rr: c.rr ?? null, ultima: c.last_change ?? null, pico: eloDe(d.peak?.tier?.name) ? { tier: d.peak.tier.name, ato: d.peak.season?.short || "" } : null, ato: ato ? { nome: ato.season?.short || "", vitorias: ato.wins, partidas: ato.games } : null };
   } catch { return null; }
 }
-module.exports = { normalizar, resumo, filtrar, buscar, buscarElo, eloDe, ELOS, ELO_PT, REGIOES, VERSAO };
+module.exports = { normalizar, resumo, filtrar, buscar, buscarElo, perfil, buscarPartida, eloDe, ELOS, ELO_PT, REGIOES, VERSAO };

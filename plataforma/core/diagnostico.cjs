@@ -89,19 +89,41 @@ function dificuldade(codigo, rodadas) {
   const m = notas(ult).habilidades.mira; return m.valor !== null && m.valor >= m.meta ? prox : codigo;
 }
 
+// Plano do dia: até 10 minutos, poucos treinos e uma meta clara em cada um.
+const LIMITE_SEGUNDOS = 600, VERSAO_PLANO = 2;
+function objetivo(diag, hab) {
+  const n = diag.notas?.habilidades?.[hab]; if (!n) return null;
+  const nome = n.nome.toLowerCase();
+  if (n.valor === null) return { habilidade: hab, alvo: null, texto: `Primeira medida de ${nome}` };
+  const atual = Math.round(n.valor), alvo = atual < n.meta ? Math.min(n.meta, atual + 5) : n.meta;
+  return { habilidade: hab, alvo, texto: atual < n.meta ? `Meta: ${alvo}% de ${nome} (hoje ${atual}%)` : `Manter ${nome} acima de ${n.meta}% (hoje ${atual}%)` };
+}
 function montarPlano(diag, rodadas, agora = Date.now()) {
   const testados = new Set(rodadas.filter((r) => agora - r.em <= 14 * DIA).map((r) => r.codigo));
   const faltam = AVALIACAO.filter((c) => !testados.has(c));
-  const item = (codigo, vezes, motivo) => ({ codigo, nome: TREINOS[codigo].nome, vezes, motivo, feitas: 0 });
-  if (faltam.length) return { tipo: "avaliacao", titulo: "Avaliação inicial", porque: "Uma rodada de cada teste para descobrir onde treinar.", itens: AVALIACAO.map((c) => ({ ...item(c, 1, `mede ${TREINOS[c].treina.map((h) => HABILIDADES[h].nome.toLowerCase()).join(", ")}`), feitas: testados.has(c) ? 1 : 0 })) };
+  const item = (codigo, vezes, motivo, obj) => ({ codigo, nome: TREINOS[codigo].nome, vezes, motivo, objetivo: obj, segundos: TREINOS[codigo].segundos, feitas: 0 });
+  const minutos = (itens) => Math.max(1, Math.round(itens.reduce((a, i) => a + i.segundos * i.vezes, 0) / 60));
+  if (faltam.length) {
+    const itens = AVALIACAO.map((c) => ({ ...item(c, 1, `mede ${TREINOS[c].treina.map((h) => HABILIDADES[h].nome.toLowerCase()).join(", ")}`, { habilidade: null, alvo: null, texto: "Jogue normal: esta rodada só mede" }), feitas: testados.has(c) ? 1 : 0 }));
+    return { versao: VERSAO_PLANO, tipo: "avaliacao", titulo: "Teste rápido", porque: `${itens.length} rodadas curtas para descobrir onde treinar.`, minutos: minutos(itens), itens };
+  }
   const comTreino = diag.achados.filter((a) => a.treinos.length && a.estado !== "não é mecânica");
   const foco = comTreino[0], segundo = comTreino.find((a) => foco && a.habilidade !== foco.habilidade);
-  const itens = [], por = (codigo, vezes, motivo) => { const c = dificuldade(codigo, rodadas), ja = itens.find((i) => i.codigo === c); if (ja) ja.vezes += vezes; else itens.push(item(c, vezes, motivo)); };
-  por("a17a008000000120", 2, "aquecimento");
-  if (foco) { const t = foco.treinos; por(t[0], t[1] ? 3 : 5, "foco"); if (t[1]) por(t[1], 2, "foco"); }
-  if (segundo) por(segundo.treinos[0], 3, "segundo ponto");
-  if (!foco?.mapa) por(MAPAS.Split[0], 3, "aplicar no mapa"); // com mapa no foco, o foco já é no mapa
+  const itens = [], por = (codigo, vezes, motivo, hab) => { const c = dificuldade(codigo, rodadas), ja = itens.find((i) => i.codigo === c); if (ja) ja.vezes += vezes; else itens.push(item(c, vezes, motivo, objetivo(diag, hab || TREINOS[c].treina[0]))); };
+  if (foco) por(foco.treinos[0], 2, "foco", foco.habilidade);
+  if (segundo) por(segundo.treinos[0], 1, "segundo ponto", segundo.habilidade);
+  if (!foco?.mapa) por(MAPAS.Split[0], 1, "aplicar no mapa", "mira"); // com mapa no foco, o foco já é no mapa
+  if (!foco) por(AVALIACAO[1], 1, "manutenção", "primeiro");
+  // Corta do fim até caber no tempo, sem tirar o foco.
+  while (itens.length > 1 && minutos(itens) * 60 > LIMITE_SEGUNDOS) { const u = itens[itens.length - 1]; if (u.vezes > 1) u.vezes--; else itens.pop(); }
   for (const i of itens) i.feitas = Math.min(i.vezes, feitoHoje(rodadas, i.codigo, agora));
-  return { tipo: "treino", foco: foco?.id || null, titulo: foco ? foco.titulo : "Manutenção", porque: foco ? foco.oQueFazer : Object.values(diag.notas.habilidades).some((h) => h.valor === null || h.confianca === "baixa") ? "Ainda faltam lances em algumas habilidades. Estas rodadas completam a leitura." : "Nada ficou abaixo da meta nos últimos 14 dias. Mantenha o ritmo.", itens };
+  return { versao: VERSAO_PLANO, tipo: "treino", foco: foco?.id || null, titulo: foco ? foco.titulo : "Manutenção", porque: foco ? foco.oQueFazer : Object.values(diag.notas.habilidades).some((h) => h.valor === null || h.confianca === "baixa") ? "Ainda faltam lances em algumas habilidades. Estas rodadas completam a leitura." : "Nada ficou abaixo da meta nos últimos 14 dias. Mantenha o ritmo.", minutos: minutos(itens), itens };
 }
-module.exports = { diagnosticar, montarPlano, dificuldade };
+// Diz se a rodada que acabou bateu a meta do plano para aquele treino.
+function conferirMeta(plano, r) {
+  const i = plano?.itens?.find((x) => x.codigo === r.codigo), o = i?.objetivo; if (!o?.habilidade || o.alvo === null) return null;
+  const n = notas([r]).habilidades[o.habilidade]; if (n.valor === null || n.amostra < 5) return null;
+  const v = Math.round(n.valor), nome = n.nome.toLowerCase();
+  return v >= o.alvo ? `Meta batida: ${v}% de ${nome} (meta ${o.alvo}%).` : `${n.nome}: ${v}%. Faltaram ${o.alvo - v} pontos para a meta de ${o.alvo}%.`;
+}
+module.exports = { diagnosticar, montarPlano, dificuldade, conferirMeta, VERSAO_PLANO };

@@ -27,7 +27,44 @@ function radar(hs) {
 }
 
 // ---------- Estatísticas (tela Partidas) ----------
-const est = { aba: "geral", ultimas: 0, mapa: "", agente: "", dados: null, aberta: null, pedindo: false };
+const est = { aba: "geral", ultimas: 0, mapa: "", agente: "", dados: null, aberta: null, pedindo: false, rival: null, perfil: null };
+const riot = (j) => `${j.nome}#${j.tag}`;
+const eloMini = (r) => { const e = img.elo(r); return e ? img.eloHtml(e, "mini") : `<span class="calmo">–</span>`; };
+const lance = (x) => `Round ${x.n}: ${x.eu ? "você matou" : "ele te matou"} com ${esc(x.arma)}${x.m !== null ? ` a ${x.m} m` : ""}, aos ${x.s}s`;
+// Adversários da partida: placar de cada um e os duelos com você. Clique para ver as trocas e o perfil.
+function adversarios(m) {
+  if (!m.jg) return `<section class="rivais"><h2>Adversários</h2><p class="calmo">${m.erroJogadores ? esc(m.erroJogadores) : "Esta partida foi guardada antes desta função. Importe de novo para ver os adversários."}</p></section>`;
+  const eles = m.jg.filter((j) => j.time === "inimigo"), nos = m.jg.filter((j) => j.time === "aliado");
+  const linha = (j) => { const d = j.duelo, aberto = est.rival === riot(j), saldo = d.matei - d.morri;
+    return `<button class="rival ${aberto ? "on" : ""}" data-rival="${esc(riot(j))}" aria-expanded="${aberto}"><img src="${img.rosto(j.agente)}" alt=""><span class="quem"><b>${esc(j.nome)}</b><small>#${esc(j.tag)} · ${esc(j.agente)}</small></span>${eloMini(j.rank)}
+      <span><b class="num">${j.k}/${j.d}/${j.a}</b><small>K/D/A</small></span><span><b class="num">${j.acs}</b><small>ACS</small></span>
+      <span class="placar"><b class="num ${saldo > 0 ? "v" : saldo < 0 ? "d" : ""}">${d.matei} × ${d.morri}</b><small>Você × ele</small></span><span><b class="num">${d.dei}/${d.levei}</b><small>Dano dado/levado</small></span></button>
+      ${aberto ? `<div class="trocas">${d.lances.length ? `<ol>${d.lances.map((x) => `<li class="${x.eu ? "v" : "d"}">${lance(x)}</li>`).join("")}</ol>` : `<p class="calmo">Vocês não se mataram nesta partida.</p>`}
+        <p class="calmo peq">${d.cabeca} ${d.cabeca === 1 ? "tiro seu acertou" : "tiros seus acertaram"} a cabeça dele. ${j.hs !== null ? `Ele acertou ${P0(j.hs)} dos tiros na cabeça na partida.` : ""}</p>
+        ${perfilHtml(j)}</div>` : ""}`; };
+  const total = eles.reduce((a, j) => [a[0] + j.duelo.matei, a[1] + j.duelo.morri], [0, 0]);
+  return `<section class="rivais"><h2>Adversários <small class="calmo">você ${total[0]} × ${total[1]} eles nos duelos diretos</small></h2>${eles.map(linha).join("")}
+    <details><summary>Seu time</summary>${tabela(["Jogador", "Elo", "K/D/A", "ACS", "ADR", "Cabeça", ""], nos.map((j) => [`<span class="comimg"><img src="${img.rosto(j.agente)}" alt="">${esc(riot(j))}</span>`, eloMini(j.rank), `${j.k}/${j.d}/${j.a}`, j.acs, j.adr, P0(j.hs), `<button class="leve" data-perfil="${esc(riot(j))}">Ver perfil</button>`]))}${nos.some((j) => est.perfil?.id === riot(j)) ? perfilHtml(nos.find((j) => est.perfil.id === riot(j))) : ""}</details></section>`;
+}
+function perfilHtml(j) {
+  const p = est.perfil?.id === riot(j) ? est.perfil : null;
+  if (!p) return `<p><button class="leve" data-perfil="${esc(riot(j))}">Ver perfil de ${esc(j.nome)}</button></p>`;
+  if (p.carregando) return `<p class="calmo">Buscando o perfil de ${esc(j.nome)}.</p>`;
+  if (p.erro) return `<p class="calmo">${esc(p.erro)}</p>`;
+  const d = p.dados, g = d.geral, e = d.elo;
+  return `<div class="rivalperfil"><h3>${esc(riot(d))}${d.nivel ? ` <small class="calmo">nível ${d.nivel}</small>` : ""}</h3>
+    <p>${e ? `${eloMini(e.tier)} ${esc(img.elo(e.tier)?.nome || e.tier)}${e.rr !== null ? `, ${e.rr} RR` : ""}${e.pico ? ` · pico ${esc(img.elo(e.pico.tier)?.nome || e.pico.tier)}${e.pico.ato ? ` (${esc(e.pico.ato)})` : ""}` : ""}${e.ato ? ` · ${e.ato.vitorias} vitórias em ${e.ato.partidas} partidas no ato` : ""}` : `<span class="calmo">Elo não disponível.</span>`}</p>
+    ${g ? `${caixas([["Ranqueadas lidas", d.partidas], ["Vitórias", P0(g.vitoria)], ["K/D", n(g.kd)], ["ACS", n(g.acs)], ["ADR", n(g.adr)], ["Cabeça", P0(g.hs)], ["Abertura vencida", P0(g.abertura)], ["Morre primeiro", P0(g.fdr)]])}
+      <p class="calmo">Mais joga: ${d.agentes.map((a) => `${esc(a.nome)} (${a.partidas})`).join(", ") || "–"}</p>
+      ${tabela(["Mapa", "Agente", "Resultado", "K/D/A", "ACS"], d.ultimas.map((m) => [esc(m.mapa), esc(m.agente), `<span class="${m.venceu ? "v" : "d"}">${esc(m.placar)}</span>`, `${m.kills}/${m.deaths}/${m.assists}`, m.acs]))}` : `<p class="calmo">A API não tem ranqueadas recentes deste jogador${d.partidas === 0 ? " (o perfil pode estar privado)" : ""}.</p>`}
+    ${d.juntos.length > 1 ? `<p class="calmo">Vocês já se cruzaram em ${d.juntos.length} das suas partidas: ${d.juntos.map((x) => `${esc(x.mapa)} como ${x.time === "inimigo" ? `adversário (${x.matei} × ${x.morri})` : "aliado"}`).join(", ")}.</p>` : ""}</div>`;
+}
+async function abrirPerfil(id) {
+  if (est.perfil?.id === id && !est.perfil.erro) { est.perfil = null; return desenhar(); }
+  const [nome, tag] = id.split("#"); est.perfil = { id, carregando: true }; desenhar();
+  try { const dados = await api("perfil", { nome, tag }); if (est.perfil?.id === id) { est.perfil = { id, dados }; desenhar(); } }
+  catch (e) { if (est.perfil?.id === id) { est.perfil = { id, erro: e.message }; desenhar(); } }
+}
 async function buscarEstatisticas() {
   if (est.pedindo) return; est.pedindo = true;
   try { est.dados = await api("estatisticas", { ultimas: est.ultimas, mapa: est.mapa, agente: est.agente }); } catch (e) { avisar(e.message); est.dados = { resumo: null, partidas: [], mapas: [], agentes: [], total: 0 }; }
@@ -57,7 +94,7 @@ function detalhe(m) {
   const r = m.resumo, evento = (x) => [x.k ? `${x.k} ${x.k > 1 ? "kills" : "kill"}` : "", x.fk ? "primeira kill" : "", x.cl ? `1v${x.cl} ${x.v ? "vencido" : "perdido"}` : "", x.pl ? "plantou" : "", x.df ? "desarmou" : "", x.m ? `morreu aos ${x.t}s${x.fd ? ", primeiro" : ""}${x.tr ? ", trocado" : x.iso ? ", sozinho" : ""}${x.van > 0 ? ", em vantagem" : ""}` : "sobreviveu"].filter(Boolean).join(", ");
   return `<div class="detalhe">${caixas([["ACS", Math.round(m.score / m.rounds)], ["Posição geral", `${m.pos}º`], ["No time", `${m.posTime}º`], ["Saldo de dano", sinal(Math.round((m.dano - m.recebido) / m.rounds))], ["Primeiras kills", r.fk], ["Primeiras mortes", r.fd], ["Mortes trocadas", `${m.rs.filter((x) => x.tr).length} de ${r.mortes}`], ["Multikills", r.multi.reduce((a, x) => a + x.vezes, 0)]])}
     <div class="fita" role="img" aria-label="Sequência de rounds">${m.rs.map((x) => `<i class="${x.v ? "ok" : ""} ${x.n === 13 || (x.n > 24 && x.n % 2) ? "troca" : ""}" title="Round ${x.n}: ${x.v ? "vencido" : "perdido"}. ${evento(x)}"><b>${x.k || ""}</b></i>`).join("")}</div><p class="calmo peq">O número é quantas kills você fez no round.</p>
-    <details><summary>Round a round</summary>${tabela(["Round", "Lado", "Resultado", "Arma", "Dano", "O que você fez"], m.rs.map((x) => [x.n, x.a ? "Ataque" : "Defesa", `<span class="${x.v ? "v" : "d"}">${x.v ? "Vencido" : "Perdido"}</span>${FIM[x.f] ? `, ${FIM[x.f]}` : ""}`, esc(x.w || "–"), x.dn, esc(evento(x))]))}</details></div>`;
+    <details><summary>Round a round</summary>${tabela(["Round", "Lado", "Resultado", "Arma", "Dano", "O que você fez"], m.rs.map((x) => [x.n, x.a ? "Ataque" : "Defesa", `<span class="${x.v ? "v" : "d"}">${x.v ? "Vencido" : "Perdido"}</span>${FIM[x.f] ? `, ${FIM[x.f]}` : ""}`, esc(x.w || "–"), x.dn, esc(evento(x))]))}</details>${adversarios(m)}</div>`;
 }
 const ABAS = {
   geral: ["Visão geral", (r) => `${caixas([["Vitórias", P0(r.vitoria), r.vitoria >= 50 ? "v" : "d"], ["K/D", n(r.kd)], ["ADR", Math.round(r.adr)], ["ACS", Math.round(r.acs)], ["Na cabeça", P0(r.hs)], ["KAST", P0(r.kast)], ["KDA", n(r.kda)], ["Saldo de dano", sinal(Math.round(r.saldoDano)), r.saldoDano >= 0 ? "v" : "d"], ["Kills por round", n(r.kpr)], ["Mortes por round", n(r.dpr)], ["Assist. por round", n(r.apr)], ["Rounds vencidos", P0(r.vitoriaRounds)], ["Clutches", P0(r.clutchPct)], ["Sobrevive", P0(r.sobrevive)], ["Plants", r.plants], ["Posição média", r.pos ? `${n(r.pos)}º` : "–"]])}
@@ -75,7 +112,7 @@ const ABAS = {
 };
 async function abrirPartida(id) {
   if (est.aberta === id) { est.aberta = null; return desenhar(); }
-  est.aberta = id; est.detalhe = null; desenhar();
+  est.aberta = id; est.detalhe = null; est.rival = null; est.perfil = null; desenhar();
   try { const d = await api("partida", { id }); if (est.aberta === id) { est.detalhe = d; desenhar(); } } catch (e) { avisar(e.message); }
 }
 
@@ -83,7 +120,7 @@ const telas = {
   hoje() {
     const p = E.plano, prox = p.itens.find((i) => i.feitas < i.vezes), total = p.itens.reduce((a, i) => a + i.vezes, 0), feitas = p.itens.reduce((a, i) => a + i.feitas, 0);
     return `<div class="lobby"><div class="palco" ${fundo(img.treino((prox || p.itens[0]).nome))}></div><img class="agente" src="${img.agente(meuAgente())}" alt="">
-      <div class="lado"><div><h2>Treino de hoje</h2><p class="calmo sub">Escolha um treino para jogar</p><ol class="treinos">${p.itens.map((i) => `<li style="display:contents"><button class="treino ${i === prox ? "on" : ""} ${i.feitas >= i.vezes ? "feito" : ""}" data-jogar="${esc(i.codigo)}" ${fundo(img.treino(i.nome))}><span><h3>${esc(i.nome)}</h3><small>${esc(i.motivo[0].toUpperCase() + i.motivo.slice(1))}</small><span class="pinos" role="img" aria-label="${i.feitas} de ${i.vezes} rodadas">${Array.from({ length: i.vezes }, (_, k) => `<i class="${k < i.feitas ? "on" : ""}"></i>`).join("")}</span></span></button></li>`).join("")}</ol></div></div>
+      <div class="lado"><div><h2>${p.tipo === "avaliacao" ? "Teste rápido" : "Treino de hoje"}</h2><p class="calmo sub">${p.minutos ? `Uns ${p.minutos} minutos · ` : ""}${feitas} de ${total} rodadas</p><ol class="treinos">${p.itens.map((i) => `<li style="display:contents"><button class="treino ${i === prox ? "on" : ""} ${i.feitas >= i.vezes ? "feito" : ""}" data-jogar="${esc(i.codigo)}" ${fundo(img.treino(i.nome))}><span><h3>${esc(i.nome)}</h3><small>${esc(i.objetivo?.texto || i.motivo[0].toUpperCase() + i.motivo.slice(1))}</small><span class="pinos" role="img" aria-label="${i.feitas} de ${i.vezes} rodadas">${Array.from({ length: i.vezes }, (_, k) => `<i class="${k < i.feitas ? "on" : ""}"></i>`).join("")}</span></span></button></li>`).join("")}</ol></div></div>
       <div class="chamada">${E.motor.modo === "web" || E.motor.aviso ? `<div class="aviso"><p>${esc(E.motor.texto)}</p><a class="botao leve" href="#ajustes">Resolver</a></div>` : ""}
         <h1>${esc(prox ? p.titulo : "Treino feito")}</h1><p>${esc(prox ? p.porque : "Agora jogue uma partida e importe depois para ver se melhorou.")}</p>
         <div class="acao">${prox ? btn(prox.codigo, feitas ? "Continuar" : "Começar", "grande") : `<a class="botao grande" href="#partidas">Ver partidas</a>`}<span><span class="num">${feitas}/${total}</span> <span class="calmo">rodadas</span></span></div></div></div>
@@ -166,7 +203,11 @@ document.addEventListener("click", (ev) => {
   if (a === "motor") ocupado(b, "Escolhendo", async () => { const r = await api("motor", {}); if (r.cancelado) return; await carregar(); avisar("Motor encontrado. Feche e abra o MiraCoach para usar."); });
   if (a === "apagar") { if (Date.now() - confirmar > 5000) { confirmar = Date.now(); b.textContent = "Clique de novo para apagar"; setTimeout(() => { if (b.isConnected) b.textContent = "Apagar tudo"; }, 5000); return; } ocupado(b, "Apagando", async () => { await api("apagar", {}); conversa = []; est.dados = null; await carregar(); avisar("Seus dados foram apagados."); }); }
 });
-document.addEventListener("click", (ev) => { const p = ev.target.closest("[data-partida]"); if (p) abrirPartida(p.dataset.partida); });
+document.addEventListener("click", (ev) => {
+  const p = ev.target.closest("[data-partida]"); if (p) return abrirPartida(p.dataset.partida);
+  const pf = ev.target.closest("[data-perfil]"); if (pf) return abrirPerfil(pf.dataset.perfil);
+  const r = ev.target.closest("[data-rival]"); if (r) { est.rival = est.rival === r.dataset.rival ? null : r.dataset.rival; desenhar(); }
+});
 document.addEventListener("keydown", (ev) => { if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches?.("[data-partida]")) { ev.preventDefault(); abrirPartida(ev.target.dataset.partida); } });
 document.addEventListener("change", (ev) => { const f = ev.target.dataset?.filtro; if (!f) return; est[f] = f === "ultimas" ? Number(ev.target.value) : ev.target.value; est.aberta = null; buscarEstatisticas(); });
 document.addEventListener("submit", (ev) => {

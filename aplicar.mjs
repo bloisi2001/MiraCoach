@@ -7,6 +7,8 @@ const versao = JSON.parse(fs.readFileSync(path.join(app, "package.json"), "utf8"
 if (versao !== VERSAO) { console.error(`O trainer clonado é ${versao}; esta plataforma foi feita para ${VERSAO}.`); process.exit(1); }
 const REGRAS = {
   "main.js": [
+    // Ícone do MiraCoach na janela e na barra de tarefas.
+    ['    icon: path.join(__dirname, "build", "icon.ico"),', '    icon: path.join(__dirname, "..", "..", "plataforma", "ui", "miracoach.ico"), /* miracoach */'],
     ['process.env.AIM_PROFILE = path.join(TEST_ROOT, "test-data");', 'process.env.AIM_PROFILE = path.join(TEST_ROOT, "..", "dados", "trainer"); /* miracoach */'],
     ['const communityFeed = require("./community-feed");', 'const communityFeed = require("./community-feed");\nconst miracoach = require("../../plataforma/index.cjs").noElectron(); /* miracoach */'],
     ['  ["BRAND NAME", BRAND_NAME_JS],\n', '  ["BRAND NAME", BRAND_NAME_JS],\n  ["MIRACOACH", miracoach.scriptDoLobby], /* miracoach */\n'],

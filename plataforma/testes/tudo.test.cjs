@@ -44,12 +44,16 @@ test("partida: KAST, trocas, primeira morte, lado e distância", () => {
   assert.equal(q("tr"), 1); assert.equal(q("kt"), 1); assert.equal(q("iso"), 1); assert.equal(q("m"), 3); assert.deepEqual(m.distancia, { curta: [1, 1], media: [1, 0], longa: [0, 1] });
   const r = P.resumo([m]); assert.equal(r.hs, 10); assert.equal(r.adr, 150); assert.equal(r.kast, 50); assert.equal(r.mapas[0].nome, "Split");
   assert.equal(P.normalizar(partida("m1", quatro), "outro", "x"), null);
-  assert.ok(!/puuid|"a1"|"b1"/.test(JSON.stringify(m)));
+  assert.ok(!/puuid/.test(JSON.stringify(m))); { const { jg, ...resto } = m; assert.ok(!/"a1"|"b1"/.test(JSON.stringify(resto)), "nomes só na lista de jogadores"); }
+  { const b1 = m.jg.find((j) => j.nome === "b1"); assert.equal(m.jg.find((j) => j.nome === "a1").time, "aliado");
+    assert.deepEqual([b1.duelo.matei, b1.duelo.morri], [2, 1]); assert.equal(b1.duelo.lances[0].n, 1); assert.equal(b1.duelo.lances[0].eu, 1); };
 });
 test("plano: avaliação, depois foco, depois sobe a dificuldade", () => {
-  let p = D.montarPlano(D.diagnosticar([], null, AGORA), [], AGORA); assert.equal(p.tipo, "avaliacao"); assert.equal(p.itens.length, 6);
+  let p = D.montarPlano(D.diagnosticar([], null, AGORA), [], AGORA); assert.equal(p.tipo, "avaliacao"); assert.equal(p.itens.length, 3); assert.ok(p.minutos <= 6);
   const rs = C.AVALIACAO.map((c) => T.rodada(corpo(c), null, AGORA)), d = D.diagnosticar(rs, null, AGORA); p = D.montarPlano(d, rs, AGORA);
   assert.equal(p.tipo, "treino"); assert.ok(p.foco); for (const i of p.itens) assert.ok(C.TREINOS[i.codigo]);
+  assert.ok(p.minutos <= 10, `plano de ${p.minutos} min`); assert.ok(p.itens.every((i) => i.objetivo?.texto), "toda rodada tem meta");
+  const alvo = p.itens[0].objetivo; if (alvo.alvo !== null) assert.match(D.conferirMeta(p, T.rodada(corpo(p.itens[0].codigo, { pre: 0.99 }), null, AGORA)) || "Meta batida", /Meta batida|Faltaram/);
   const facil = "42892b6f8794298d", boas = Array.from({ length: 3 }, () => T.rodada(corpo(facil, { pre: 0.9 }), null, AGORA));
   assert.equal(D.dificuldade(facil, boas), "0a18b502eae99be7"); assert.equal(D.dificuldade(facil, boas.slice(1)), facil);
 });
@@ -65,7 +69,7 @@ test("coach: tira número, achado e treino inventados e mantém o resto", () => 
   const { diag, plano, dados } = contexto(), bom = G.semIA(diag, plano); assert.deepEqual(G.conferir(bom, dados), bom);
   assert.equal(G.conferir({ ...bom, resumo: "Você erra 93% dos tiros. Treine a puxada." }, dados).resumo, "Treine a puxada.");
   assert.equal(G.conferir({ ...bom, resumo: "Você erra 93%." }, dados), null);
-  const p = bom.prioridades[0], s = G.conferir({ ...bom, fortes: ["Acerta 93%.", "Boa leitura."], semana: [{ quando: "Hoje", tarefa: "Jogue 3 partidas. Suba 12%." }], prioridades: [{ ...p, achadoId: "inventado" }, { ...p, porQue: "Erra 93%.", passos: ["Espere 2 segundos."], treinoIds: ["zzz", p.treinoIds[0]] }] }, dados);
+  const p = bom.prioridades[0], s = G.conferir({ ...bom, fortes: ["Acerta 93%.", "Boa leitura."], semana: [{ quando: "Hoje", tarefa: "Jogue 3 partidas. Suba 97%." }], prioridades: [{ ...p, achadoId: "inventado" }, { ...p, porQue: "Erra 93%.", passos: ["Espere 2 segundos."], treinoIds: ["zzz", p.treinoIds[0]] }] }, dados);
   assert.equal(s.prioridades.length, 1); assert.equal(s.prioridades[0].porQue, p.porQue); assert.deepEqual(s.prioridades[0].passos, ["Espere 2 segundos."]); assert.deepEqual(s.prioridades[0].treinoIds, [p.treinoIds[0]]);
   assert.deepEqual(s.fortes, ["Boa leitura."]); assert.deepEqual(s.semana, [{ quando: "Hoje", tarefa: "Jogue 3 partidas." }]);
   assert.deepEqual(G.conferir({ resposta: "Faça 5 minutos. Acertou 93%.", treinoIds: [] }, { ...dados, achados: [] }, "e em 5 minutos?"), { resposta: "Faça 5 minutos.", treinoIds: [] });
@@ -136,15 +140,26 @@ test("idioma: toda descrição de treino aparece em português", () => {
 });
 test("estatísticas: médias por elo, sem dados de outros jogadores, e totais que fecham", () => {
   const { partidaFicticia } = require("./gerar.cjs"), ms = Array.from({ length: 16 }, (_, i) => P.normalizar(partidaFicticia({ id: "g" + i, seed: i + 1, em: AGORA - i * 4e7, mapa: ["Split", "Haven"][i % 2] }), "eu", "BR1"));
-  for (const m of ms) { const q = (k) => m.rs.reduce((a, x) => a + (x[k] || 0), 0); assert.equal(q("k"), m.kills); assert.equal(q("m"), m.deaths); assert.equal(q("dn"), m.dano); assert.ok(!/outro\d|"X\d"|"p\d"/.test(JSON.stringify(m))); assert.equal(Object.values(m.ref).reduce((a, g) => a + g.j, 0), 9); }
+  for (const m of ms) { const q = (k) => m.rs.reduce((a, x) => a + (x[k] || 0), 0); assert.equal(q("k"), m.kills); assert.equal(q("m"), m.deaths); assert.equal(q("dn"), m.dano); { const { jg, ...resto } = m; assert.ok(!/outro\d|"X\d"|"p\d"/.test(JSON.stringify(resto))); assert.equal(jg.length, 9);
+      const eu = m.rs.reduce((a, x) => a + x.k, 0), contra = jg.filter((j) => j.time === "inimigo").reduce((a, j) => a + j.duelo.matei, 0); assert.equal(contra, eu, "toda kill sua é contra um adversário da lista"); } assert.equal(Object.values(m.ref).reduce((a, g) => a + g.j, 0), 9); }
   const r = P.resumo(ms, "Gold 2"); assert.equal(r.partidas, 16); assert.equal(r.ataque.rounds + r.defesa.rounds, r.rounds); assert.equal(r.economia.reduce((a, e) => a + e.rounds, 0), r.rounds);
   assert.equal(r.comparacao.elo, "Ouro"); assert.equal(r.comparacao.proximo, "Platina"); assert.equal(r.comparacao.jogadores, 16 * 5); const hs = r.comparacao.linhas.find((l) => l.id === "hs"); assert.ok(hs.voce < hs.elo);
   assert.equal(P.resumo(ms, "Iron 1").comparacao.doElo, false); assert.equal(P.filtrar(ms, { mapa: "Split", ultimas: 3 }).length, 3);
   const diag = D.diagnosticar([], r, AGORA), plano = D.montarPlano(diag, [], AGORA), a = diag.achados.find((x) => x.id === "partida_hs"); assert.equal(a.evidencias[0].refNome, "média do Ouro");
-  const d = G.entrada(diag, plano, r, { rr: 54, ultima: -12, pico: { tier: "Platinum 1" }, ato: null }); assert.equal(d.elo.atual, "Ouro 2"); assert.equal(d.elo.pico, "Platina 1"); assert.ok(JSON.stringify(d).length < 30000); assert.ok(G.conferir(G.semIA(diag, plano, r), d));
+  const d = G.entrada(diag, plano, r, { rr: 54, ultima: -12, pico: { tier: "Platinum 1" }, ato: null }); assert.equal(d.elo.atual, "Ouro 2"); assert.equal(d.elo.pico, "Platina 1"); assert.ok(JSON.stringify(d).length < 30000); assert.ok(!/outro\d/.test(JSON.stringify(d)) && !/outro\d/.test(JSON.stringify(r)), "nomes não vão para o Gemini"); assert.ok(G.conferir(G.semIA(diag, plano, r), d));
 });
 test("round: vivos, clutch, vantagem e morte depois do plant", () => {
   const ref = (p) => ({ puuid: p, name: p, tag: "t", team: p[0] === "b" ? "Blue" : "Red" }), js = ["eu", "a1", "b1", "b2"].map((p) => ({ puuid: p, name: p, tag: "t", team_id: p[0] === "b" ? "Blue" : "Red", stats: {} })), k = (a, b, t, r) => ({ round: r, time_in_round_in_ms: t, killer: ref(a), victim: ref(b), assistants: [], location: { x: 0, y: 0 } });
   const m = P.normalizar({ metadata: { match_id: "x", started_at: "2026-12-01" }, players: js, teams: [], rounds: [{ id: 0, winning_team: "Red", plant: { round_time_in_ms: 500, player: ref("a1") }, stats: [] }, { id: 1, winning_team: "Blue", stats: [] }], kills: [k("b1", "a1", 1000, 0), k("eu", "b1", 2000, 0), k("eu", "b2", 3000, 0), k("a1", "b1", 1000, 1), k("b2", "eu", 2000, 1)] }, "eu", "t");
   assert.equal(m.rs[0].cl, 2); assert.equal(m.rs[0].v, 1); assert.equal(m.rs[1].van, 1); assert.equal(m.rs[1].cl, undefined); assert.equal(m.rs[1].pp, undefined);
+});
+test("perfil de adversário: elo, últimas ranqueadas e erros claros", async () => {
+  const { partidaFicticia } = require("./gerar.cjs"), ok = (j) => ({ ok: true, status: 200, json: async () => j }), pedidos = [];
+  const fetchImpl = async (u) => { pedidos.push(u);
+    if (u.includes("/account/")) return ok({ data: { region: "br", account_level: 87 } });
+    if (u.includes("/mmr/")) return ok({ data: { current: { tier: { name: "Gold 3" }, rr: 40 }, peak: { tier: { name: "Platinum 1" }, season: { short: "e9a1" } }, seasonal: [] } });
+    return ok({ data: [0, 1, 2].map((i) => partidaFicticia({ id: "x" + i, seed: i + 3, em: AGORA - i * 1e7 })) }); };
+  const p = await P.perfil({ nome: "outro3", tag: "X3", regiao: "br", chave: "k", fetchImpl });
+  assert.equal(p.nivel, 87); assert.equal(p.elo.tier, "Gold 3"); assert.equal(p.partidas, 3); assert.ok(p.geral.kd > 0); assert.equal(p.ultimas.length, 3); assert.ok(pedidos.some((u) => u.includes("mode=competitive")));
+  await assert.rejects(P.perfil({ nome: "a", tag: "b", regiao: "br", chave: "k", fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }) }), /Conta não encontrada/);
 });

@@ -247,7 +247,7 @@ Cada regra gera um achado com evidência, confiança e treino. Os limites atuais
 | Mortes isoladas | Posicionamento, **não** mira | Nenhum | - | Revisão dos rounds, sem aim trainer |
 | Cai após várias partidas | Cansaço | Comparar início e fim da sessão | Queda repetida | Limite de sessão e pausa |
 
-A API não informa se o jogador estava cego, então o teste de flash (`haven-a-site-hold-vs-flashes-easy`) entra na avaliação inicial de todos.
+A API não informa se o jogador estava cego. O teste de flash (`haven-a-site-hold-vs-flashes-easy`) saiu da avaliação inicial para deixá-la curta; ele entra quando a flash vira foco.
 
 ```json
 {
@@ -266,7 +266,7 @@ A API não informa se o jogador estava cego, então o teste de flash (`haven-a-s
 ### Gerador de treino
 
 - Um foco principal e um secundário por semana.
-- Sessão de 15 a 25 min: aquecimento, foco, foco, aplicação no mapa, reteste curto.
+- Sessão de até 10 min: foco duas vezes, segundo ponto e aplicação no mapa, cada rodada com uma meta em porcentagem (a medida atual + 5 pontos, até a meta da habilidade). Sem aquecimento de 5 minutos.
 - **Dificuldade adaptativa**: sobe com desempenho alto e estável, desce após falhas seguidas. Usa rank dos bots, tamanho e velocidade do alvo.
 - Um cenário de teste fixo por habilidade, **que não entra no treino**. Assim se mede habilidade, e não decoreba.
 - Sucesso exige melhora no teste **e**, depois, na métrica de partida. Se só a primeira sobe, o plano muda.
@@ -433,7 +433,7 @@ Sem datas, porque dependem de quantas horas por semana você terá. Só passe de
 - [ ] Confirmar no Windows uma rodada com o motor novo, incluindo o erro de movimento
 
 ### Fase 2: avaliação e perfil
-- [x] Avaliação inicial com 6 treinos
+- [x] Avaliação inicial com 3 treinos curtos (uns 5 minutos)
 - [x] 7 habilidades com amostra e confiança
 - [ ] Repetir a avaliação em dias seguidos e ver se as notas ficam próximas
 
