@@ -13,7 +13,13 @@ const WIN = process.platform === "win32";
 const NOME_EXE = "MiraCoach.exe";
 const EMBUTIDO = path.join(__dirname, "codigo.zip"); // o código da plataforma desta versão, para instalar sem internet no GitHub do MiraCoach
 
-const dizer = (t = "") => console.log(t);
+// Tudo o que aparece na janela também vai para MiraCoach.log, ao lado do exe, para dar para ver o que houve depois.
+const LOG = path.join(path.dirname(process.execPath), "MiraCoach.log");
+const anotar = (t) => { try { fs.appendFileSync(LOG, `[${new Date().toISOString()}] ${t}\n`); } catch {} };
+anotar(`início ${process.execPath} ${process.argv.slice(2).join(" ")}`);
+process.on("uncaughtException", (e) => { anotar(`erro: ${e?.stack || e}`); console.error(e); });
+process.on("unhandledRejection", (e) => { anotar(`erro: ${e?.stack || e}`); console.error(e); });
+const dizer = (t = "") => { anotar(t); console.log(t); };
 const mb = (n) => (n / 1e6).toFixed(0) + " MB";
 const novo = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 const lerJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
@@ -23,7 +29,7 @@ function perguntar(texto) {
   return new Promise((ok) => rl.question(texto, (r) => { rl.close(); ok(r.trim()); }));
 }
 async function falhar(texto) {
-  console.error("\n" + texto);
+  anotar(`falha: ${texto}`); console.error("\n" + texto);
   if (process.stdin.isTTY) await perguntar("\nAperte Enter para fechar.");
   process.exit(1);
 }
@@ -204,4 +210,4 @@ async function main() {
   spawn(electronExe(raiz), [app], { cwd: app, detached: true, stdio: "ignore", env }).unref();
 }
 
-main().catch((e) => falhar(`Algo deu errado: ${e.message}`));
+main().then(() => anotar("fim"), (e) => { anotar(`erro: ${e?.stack || e}`); falhar(`Algo deu errado: ${e.message}`); });
