@@ -4,13 +4,13 @@ Trainer de mira, tracker e coach em um app só, feito sobre o [openVaim 1.6.0](h
 
 ## Instalar (Windows 10 ou 11)
 
-1. Instale o [Git](https://git-scm.com) e o [Node.js LTS](https://nodejs.org).
+1. Se ainda não tiver o Git, baixe esta pasta como zip pelo botão **Code > Download ZIP** do GitHub.
 2. Baixe este repositório em um lugar com pelo menos 25 GB livres:
 
    ```
    git clone https://github.com/bloisi2001/MiraCoach.git
    ```
-3. Dê dois cliques em `INSTALAR.bat`. Ele clona o trainer e encaixa a plataforma.
+3. Dê dois cliques em `INSTALAR.bat`. Ele instala o Node.js e o Git se faltarem (o Windows pede permissão), baixa o trainer e encaixa a plataforma.
 4. O mesmo script baixa o motor 3D e os mapas da release oficial do openVaim: cerca de 3,1 GB, que ocupam 16 GB em disco. Cada arquivo é conferido, e se a internet cair basta rodar de novo. Não é preciso instalar o openVaim.
 5. Abra com `INICIAR.bat`.
 

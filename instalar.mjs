@@ -18,7 +18,14 @@ if (!fs.existsSync(path.join(app, "package.json"))) {
 console.log("Encaixando a plataforma.");
 if (spawnSync(process.execPath, ["aplicar.mjs"], { cwd: raiz, stdio: "inherit" }).status !== 0) parar("Não consegui encaixar a plataforma no trainer.");
 console.log("Instalando o Electron.");
-if (!rodar("npm install --no-audit --no-fund", app) || !rodar("npx install-electron", app)) parar("A instalação do Electron falhou. Rode de novo.");
+// Confere se o Electron chegou de verdade: o download dele às vezes falha sem dar erro.
+const electronOk = () => { try { return fs.existsSync(path.join(app, "node_modules", "electron", "dist", fs.readFileSync(path.join(app, "node_modules", "electron", "path.txt"), "utf8").trim())); } catch { return false; } };
+for (let tentativa = 1; !electronOk(); tentativa++) {
+  if (tentativa > 2) parar("O Electron não foi baixado. Confira a internet ou se o antivírus bloqueou, e rode de novo.");
+  if (tentativa === 2) { console.log("Tentando de novo do zero."); fs.rmSync(path.join(app, "node_modules", "electron"), { recursive: true, force: true }); }
+  if (!rodar("npm install --no-audit --no-fund", app)) continue;
+  rodar("npx install-electron", app);
+}
 if (spawnSync(process.execPath, ["--test", path.join("plataforma", "testes", "tudo.test.cjs")], { cwd: raiz }).status !== 0) console.warn("Aviso: um teste da plataforma falhou neste computador.");
 
 let motorOk = false;
