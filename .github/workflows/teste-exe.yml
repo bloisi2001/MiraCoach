@@ -22,8 +22,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory teste | Out-Null
+          Set-Content vazio.txt ''
           Copy-Item MiraCoach-Setup.exe teste\MiraCoach.exe
-          $p = Start-Process -FilePath teste\MiraCoach.exe -ArgumentList '--nao-abrir' -PassThru -NoNewWindow -RedirectStandardOutput out.txt -RedirectStandardError err.txt -RedirectStandardInput NUL
+          $p = Start-Process -FilePath teste\MiraCoach.exe -ArgumentList '--nao-abrir' -PassThru -NoNewWindow -RedirectStandardOutput out.txt -RedirectStandardError err.txt -RedirectStandardInput vazio.txt
           if (-not $p.WaitForExit(60000)) { $p.Kill() }
           "codigo de saida: $($p.ExitCode)"
           "--- stdout"; Get-Content out.txt -ErrorAction SilentlyContinue
