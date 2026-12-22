@@ -35,29 +35,38 @@ const lance = (x) => `Round ${x.n}: ${x.eu ? "você matou" : "ele te matou"} com
 function adversarios(m) {
   if (!m.jg) return `<section class="rivais"><h2>Adversários</h2><p class="calmo">${m.erroJogadores ? esc(m.erroJogadores) : "Esta partida foi guardada antes desta função. Importe de novo para ver os adversários."}</p></section>`;
   const eles = m.jg.filter((j) => j.time === "inimigo"), nos = m.jg.filter((j) => j.time === "aliado");
-  const linha = (j) => { const d = j.duelo, aberto = est.rival === riot(j), saldo = d.matei - d.morri;
-    return `<button class="rival ${aberto ? "on" : ""}" data-rival="${esc(riot(j))}" aria-expanded="${aberto}"><img src="${img.rosto(j.agente)}" alt=""><span class="quem"><b>${esc(j.nome)}</b><small>#${esc(j.tag)} · ${esc(j.agente)}</small></span>${eloMini(j.rank)}
+  const linha = (j) => { const d = j.duelo, aberto = est.rival === riot(j), saldo = d ? d.matei - d.morri : 0, e = img.elo(j.rank);
+    return `<article class="rival ${d ? (saldo > 0 ? "ganhou" : saldo < 0 ? "perdeu" : "") : "aliado"} ${aberto ? "on" : ""}" ${d ? `data-rival="${esc(riot(j))}" role="button" tabindex="0" aria-expanded="${aberto}"` : ""}>
+      <div class="foto" ${fundo(img.agente(j.agente))}></div><h3>${esc(j.nome)}<small>#${esc(j.tag)} · ${esc(j.agente)}</small></h3>
+      <span class="elo">${e ? img.eloHtml(e) : ""}<small>${e ? esc(e.nome) : "Sem elo"}</small></span>
       <span><b class="num">${j.k}/${j.d}/${j.a}</b><small>K/D/A</small></span><span><b class="num">${j.acs}</b><small>ACS</small></span>
-      <span class="placar"><b class="num ${saldo > 0 ? "v" : saldo < 0 ? "d" : ""}">${d.matei} × ${d.morri}</b><small>Você × ele</small></span><span><b class="num">${d.dei}/${d.levei}</b><small>Dano dado/levado</small></span></button>
-      ${aberto ? `<div class="trocas">${d.lances.length ? `<ol>${d.lances.map((x) => `<li class="${x.eu ? "v" : "d"}">${lance(x)}</li>`).join("")}</ol>` : `<p class="calmo">Vocês não se mataram nesta partida.</p>`}
-        <p class="calmo peq">${d.cabeca} ${d.cabeca === 1 ? "tiro seu acertou" : "tiros seus acertaram"} a cabeça dele. ${j.hs !== null ? `Ele acertou ${P0(j.hs)} dos tiros na cabeça na partida.` : ""}</p>
-        ${perfilHtml(j)}</div>` : ""}`; };
+      ${d ? `<span class="placar"><b class="num">${d.matei}<i>×</i>${d.morri}</b><small>Você × ele</small></span><span><b class="num">${sinal(d.dei - d.levei)}</b><small>Saldo de dano</small></span>`
+          : `<span><b class="num">${j.adr}</b><small>ADR</small></span><button class="leve" data-perfil="${esc(riot(j))}">Perfil</button>`}</article>
+      ${aberto ? trocas(j) : ""}${!d && est.perfil?.id === riot(j) ? perfilHtml(j) : ""}`; };
   const total = eles.reduce((a, j) => [a[0] + j.duelo.matei, a[1] + j.duelo.morri], [0, 0]);
-  return `<section class="rivais"><h2>Adversários <small class="calmo">você ${total[0]} × ${total[1]} eles nos duelos diretos</small></h2>${eles.map(linha).join("")}
-    <details><summary>Seu time</summary>${tabela(["Jogador", "Elo", "K/D/A", "ACS", "ADR", "Cabeça", ""], nos.map((j) => [`<span class="comimg"><img src="${img.rosto(j.agente)}" alt="">${esc(riot(j))}</span>`, eloMini(j.rank), `${j.k}/${j.d}/${j.a}`, j.acs, j.adr, P0(j.hs), `<button class="leve" data-perfil="${esc(riot(j))}">Ver perfil</button>`]))}${nos.some((j) => est.perfil?.id === riot(j)) ? perfilHtml(nos.find((j) => est.perfil.id === riot(j))) : ""}</details></section>`;
+  return `<section class="rivais"><div class="titulo"><h2>Adversários</h2><span class="placar"><b class="num ${total[0] >= total[1] ? "v" : "d"}">${total[0]}<i>×</i>${total[1]}</b><small>Duelos diretos</small></span></div>${eles.map(linha).join("")}
+    <h2 class="seutime">Seu time</h2>${nos.map(linha).join("")}</section>`;
+}
+function trocas(j) {
+  const d = j.duelo;
+  return `<div class="trocas">${d.lances.length ? `<ol>${d.lances.map((x) => { const a = img.arma(x.arma); return `<li class="${x.eu ? "v" : "d"}"><b class="num">R${x.n}</b><span><strong>${x.eu ? "Você matou" : "Ele te matou"}</strong><small>${x.m !== null ? `${x.m} m · ` : ""}aos ${x.s}s</small></span>${a ? `<img src="${a}" alt="${esc(x.arma)}" title="${esc(x.arma)}">` : `<small class="arma">${esc(x.arma)}</small>`}</li>`; }).join("")}</ol>` : `<p class="calmo">Vocês não se mataram nesta partida.</p>`}
+    <dl class="numeros">${[["Dano que você deu", d.dei], ["Dano que levou", d.levei], ["Tiros seus na cabeça dele", d.cabeca], ["Cabeça dele na partida", P0(j.hs)]].map(([a, b]) => `<div><dt>${a}</dt><dd class="num">${b}</dd></div>`).join("")}</dl>
+    ${perfilHtml(j)}</div>`;
 }
 function perfilHtml(j) {
   const p = est.perfil?.id === riot(j) ? est.perfil : null;
-  if (!p) return `<p><button class="leve" data-perfil="${esc(riot(j))}">Ver perfil de ${esc(j.nome)}</button></p>`;
+  if (!p) return `<p class="botoes"><button data-perfil="${esc(riot(j))}">Ver perfil de ${esc(j.nome)}</button></p>`;
   if (p.carregando) return `<p class="calmo">Buscando o perfil de ${esc(j.nome)}.</p>`;
   if (p.erro) return `<p class="calmo">${esc(p.erro)}</p>`;
-  const d = p.dados, g = d.geral, e = d.elo;
-  return `<div class="rivalperfil"><h3>${esc(riot(d))}${d.nivel ? ` <small class="calmo">nível ${d.nivel}</small>` : ""}</h3>
-    <p>${e ? `${eloMini(e.tier)} ${esc(img.elo(e.tier)?.nome || e.tier)}${e.rr !== null ? `, ${e.rr} RR` : ""}${e.pico ? ` · pico ${esc(img.elo(e.pico.tier)?.nome || e.pico.tier)}${e.pico.ato ? ` (${esc(e.pico.ato)})` : ""}` : ""}${e.ato ? ` · ${e.ato.vitorias} vitórias em ${e.ato.partidas} partidas no ato` : ""}` : `<span class="calmo">Elo não disponível.</span>`}</p>
-    ${g ? `${caixas([["Ranqueadas lidas", d.partidas], ["Vitórias", P0(g.vitoria)], ["K/D", n(g.kd)], ["ACS", n(g.acs)], ["ADR", n(g.adr)], ["Cabeça", P0(g.hs)], ["Abertura vencida", P0(g.abertura)], ["Morre primeiro", P0(g.fdr)]])}
-      <p class="calmo">Mais joga: ${d.agentes.map((a) => `${esc(a.nome)} (${a.partidas})`).join(", ") || "–"}</p>
-      ${tabela(["Mapa", "Agente", "Resultado", "K/D/A", "ACS"], d.ultimas.map((m) => [esc(m.mapa), esc(m.agente), `<span class="${m.venceu ? "v" : "d"}">${esc(m.placar)}</span>`, `${m.kills}/${m.deaths}/${m.assists}`, m.acs]))}` : `<p class="calmo">A API não tem ranqueadas recentes deste jogador${d.partidas === 0 ? " (o perfil pode estar privado)" : ""}.</p>`}
-    ${d.juntos.length > 1 ? `<p class="calmo">Vocês já se cruzaram em ${d.juntos.length} das suas partidas: ${d.juntos.map((x) => `${esc(x.mapa)} como ${x.time === "inimigo" ? `adversário (${x.matei} × ${x.morri})` : "aliado"}`).join(", ")}.</p>` : ""}</div>`;
+  const d = p.dados, g = d.geral, e = d.elo, ie = e && img.elo(e.tier), pico = e?.pico && img.elo(e.pico.tier), agente = d.agentes[0]?.nome || j.agente;
+  return `<div class="rivalperfil"><header class="faixa"><div class="palco" ${fundo(img.mapa(d.ultimas[0]?.mapa || "Ascent"))}></div><img class="agente" src="${img.agente(agente)}" alt="">
+      <div class="cabeca">${ie ? img.eloHtml(ie, "grande") : ""}<div><h2>${esc(d.nome)}<small>#${esc(d.tag)}${d.nivel ? ` · nível ${d.nivel}` : ""}</small></h2>
+      <p>${ie ? `${esc(ie.nome)}${e.rr !== null ? ` · <b>${e.rr} RR</b>` : ""}` : "Elo não disponível"}${pico ? ` · pico ${esc(pico.nome)}${e.pico.ato ? ` (${esc(e.pico.ato)})` : ""}` : ""}${e?.ato ? ` · ${e.ato.vitorias}V em ${e.ato.partidas} no ato` : ""}</p></div></div></header>
+    ${g ? `${caixas([["Vitórias", cor(g.vitoria)], ["K/D", n(g.kd)], ["ACS", n(g.acs)], ["ADR", n(g.adr)], ["Cabeça", P0(g.hs)], ["Abertura vencida", P0(g.abertura)], ["Morre primeiro", P0(g.fdr)], ["Ranqueadas lidas", d.partidas]])}
+      <div class="mais"><div><h3>Agentes</h3><div class="agentes">${d.agentes.map((a) => `<span><img src="${img.rosto(a.nome)}" alt=""><b>${esc(a.nome)}</b><small>${a.partidas} ${a.partidas === 1 ? "partida" : "partidas"}</small></span>`).join("")}</div></div>
+      <div><h3>Últimas ranqueadas</h3>${d.ultimas.map((m) => `<div class="mini ${m.venceu ? "" : "perdeu"}"><div class="foto" ${fundo(img.mapa(m.mapa))}><b>${esc(m.mapa)}</b></div><img src="${img.rosto(m.agente)}" alt=""><b class="num ${m.venceu ? "v" : "d"}">${esc(m.placar)}</b><span class="num">${m.kills}/${m.deaths}/${m.assists}</span><small>${m.acs} ACS</small></div>`).join("")}</div></div>`
+      : `<p class="calmo vazio">A API não tem ranqueadas recentes deste jogador${d.partidas === 0 ? ". O perfil pode estar privado" : ""}.</p>`}
+    ${d.juntos.length > 1 ? `<p class="calmo juntos">Vocês já se cruzaram em ${d.juntos.length} das suas partidas: ${d.juntos.map((x) => `${esc(x.mapa)} como ${x.time === "inimigo" ? `adversário (${x.matei} × ${x.morri})` : "aliado"}`).join(", ")}.</p>` : ""}</div>`;
 }
 async function abrirPerfil(id) {
   if (est.perfil?.id === id && !est.perfil.erro) { est.perfil = null; return desenhar(); }
@@ -208,7 +217,9 @@ document.addEventListener("click", (ev) => {
   const pf = ev.target.closest("[data-perfil]"); if (pf) return abrirPerfil(pf.dataset.perfil);
   const r = ev.target.closest("[data-rival]"); if (r) { est.rival = est.rival === r.dataset.rival ? null : r.dataset.rival; desenhar(); }
 });
-document.addEventListener("keydown", (ev) => { if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches?.("[data-partida]")) { ev.preventDefault(); abrirPartida(ev.target.dataset.partida); } });
+document.addEventListener("keydown", (ev) => { if (ev.key !== "Enter" && ev.key !== " ") return; const t = ev.target;
+  if (t.matches?.("[data-partida]")) { ev.preventDefault(); abrirPartida(t.dataset.partida); }
+  else if (t.matches?.("[data-rival]")) { ev.preventDefault(); est.rival = est.rival === t.dataset.rival ? null : t.dataset.rival; desenhar(); } });
 document.addEventListener("change", (ev) => { const f = ev.target.dataset?.filtro; if (!f) return; est[f] = f === "ultimas" ? Number(ev.target.value) : ev.target.value; est.aberta = null; buscarEstatisticas(); });
 document.addEventListener("submit", (ev) => {
   ev.preventDefault(); const f = ev.target, b = f.querySelector("button"), d = new FormData(f);

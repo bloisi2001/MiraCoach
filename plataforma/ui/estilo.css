@@ -104,12 +104,33 @@ td{font-size:16px}td .num{font-size:22px}td.v,td.d{font-weight:600}.comimg{displ
 @media(max-width:900px){.tres{grid-template-columns:1fr}.partida{grid-template-columns:110px 46px 1fr auto}.estat .filtros select{flex:1}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
-/* Adversários da partida */
-.rivais{margin-top:22px}.rivais h2 small{font-size:15px;font-weight:400;margin-left:8px}
-.rival{display:grid;grid-template-columns:44px minmax(150px,1.4fr) 44px repeat(4,minmax(70px,1fr));gap:12px;align-items:center;width:100%;text-align:left;background:var(--alto2,#141821);border:0;border-left:3px solid transparent;color:inherit;padding:10px 14px;margin-top:6px;cursor:pointer;font:inherit}
-.rival:hover,.rival.on{border-left-color:var(--verm)}.rival img{width:44px;height:44px}.rival .quem{display:flex;flex-direction:column;min-width:0}.rival .quem b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rival small{display:block;color:var(--calmo);font-size:13px}.rival .num{font-size:20px}.rival .placar .num{font-size:24px}
-.trocas{padding:12px 18px 16px 62px;background:#0a0d12}.trocas ol{margin:0;padding-left:18px}.trocas li{padding:3px 0}.trocas li.v::marker{color:var(--verde,#3ddc97)}.trocas li.d::marker{color:var(--verm)}
-.eloi.mini{width:34px;height:34px}.eloi.mini img{width:34px;height:34px}
-.rivalperfil{display:block;margin-top:12px;padding:14px 16px;border:1px solid #272d39}.rivalperfil>*{display:block;margin:8px 0}.rivalperfil>dl.numeros{display:grid}.rivalperfil .eloi{display:inline-flex;vertical-align:middle;margin-right:6px}.rivalperfil h3{margin:0 0 6px}.rivalperfil .numeros dd{font-size:22px}
-@media (max-width:900px){.rival{grid-template-columns:44px 1fr auto;}.rival>span:nth-child(n+4){display:none}.rival .placar{display:block!important}}
+/* Adversários da partida: mesmas linhas das partidas, com o retrato do agente no lugar do mapa. */
+.rivais{margin-top:34px}.rivais .titulo{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:14px}.rivais .titulo h2{margin:0}.rivais .seutime{margin:30px 0 14px}
+.rivais .placar .num i{font-style:normal;color:var(--calmo);margin:0 6px;font-size:.7em}.rivais .titulo .num{font-size:40px}.rivais small{display:block;font-size:13px;color:var(--calmo)}
+.rival{display:grid;grid-template-columns:118px minmax(150px,1.3fr) 150px repeat(4,minmax(84px,.6fr));gap:18px;align-items:center;min-height:72px;margin-bottom:3px;padding-right:20px;background:linear-gradient(90deg,transparent 118px,#1b202a 118px,var(--painel) 520px)}
+.rival.ganhou{background:linear-gradient(90deg,transparent 118px,#12301f 118px,var(--painel) 520px)}.rival.perdeu{background:linear-gradient(90deg,transparent 118px,#351820 118px,var(--painel) 520px)}
+.rival[data-rival]{cursor:pointer}.rival[data-rival]:hover,.rival.on{filter:brightness(1.18)}.rival.on{box-shadow:inset 0 -3px 0 var(--verm)}
+.rival .foto{height:72px;background:#222936 center 12%/190% no-repeat;clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,0 100%)}
+.rival h3 small{margin-top:4px;text-transform:none;font-stretch:normal;font-weight:400}.rival .num{font-size:24px}.rival .placar .num{font-size:30px}
+.rival.ganhou .placar .num{color:var(--verde)}.rival.perdeu .placar .num{color:var(--verm2)}
+.rival .elo{display:flex;align-items:center;gap:8px}.rival .elo small{font-size:14px;color:var(--suave)}.rival .elo .eloi{width:40px;height:40px;flex:none}.rival .elo .eloi img{width:40px;height:40px}
+.rival button{min-height:38px;font-size:15px;padding:0 18px;justify-self:start}
+.trocas{margin:-3px 0 10px;padding:20px 24px 22px;background:#0d1016;border-left:4px solid var(--verm)}
+.trocas ol{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:3px}
+.trocas li{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;padding:12px 16px;background:var(--painel);border-left:4px solid var(--verde)}.trocas li.d{border-left-color:var(--verm)}
+.trocas li .num{font-size:22px;color:var(--calmo)}.trocas li strong{display:block;white-space:nowrap;font-stretch:75%;text-transform:uppercase;font-size:17px}.trocas li.v strong{color:var(--verde)}.trocas li.d strong{color:var(--verm2)}
+.trocas li img{width:96px;height:30px;object-fit:contain;filter:brightness(1.3)}.trocas .arma{color:var(--suave)}
+.trocas .numeros{margin-top:14px}.trocas .numeros dd{font-size:28px}.trocas .botoes{margin-top:16px}
+.rivalperfil{margin-top:18px;background:var(--painel)}
+.rivalperfil .faixa{min-height:210px;align-items:flex-end}.rivalperfil .faixa .agente{height:200%;bottom:-95%;right:3%}
+.rivalperfil .cabeca{position:relative;z-index:2;display:flex;align-items:center;gap:20px;padding:0 28px 64px}.rivalperfil .cabeca h2{font-size:46px;margin:0 0 6px;text-shadow:0 2px 14px #000}
+.rivalperfil .cabeca h2 small{display:inline;margin-left:10px;font-size:20px;color:var(--suave);font-weight:400;text-transform:none;font-stretch:normal}.rivalperfil .cabeca p{color:var(--suave);text-shadow:0 1px 8px #000}
+.eloi.grande{width:96px;height:96px;flex:none}.eloi.grande img{width:96px;height:96px}
+.rivalperfil>.numeros{padding:0 20px}.rivalperfil>.numeros dd{font-size:30px}
+.rivalperfil .mais{display:grid;grid-template-columns:minmax(220px,1fr) 2fr;gap:30px;padding:24px 20px}.rivalperfil .mais h3{margin-bottom:12px;color:var(--calmo);font-size:17px}
+.rivalperfil .agentes{display:flex;flex-direction:column;gap:3px}.rivalperfil .agentes span{display:grid;grid-template-columns:44px 1fr;column-gap:12px;align-items:center;padding:6px 10px 6px 6px;background:var(--alto)}.rivalperfil .agentes img{grid-row:span 2;width:44px;height:44px}.rivalperfil .agentes b{font-stretch:75%;text-transform:uppercase}
+.rivalperfil .mini{display:grid;grid-template-columns:130px 40px 90px 110px 1fr;gap:14px;align-items:center;min-height:46px;margin-bottom:3px;padding-right:14px;background:linear-gradient(90deg,transparent 130px,#12301f 130px,var(--alto) 420px)}
+.rivalperfil .mini.perdeu{background:linear-gradient(90deg,transparent 130px,#351820 130px,var(--alto) 420px)}
+.rivalperfil .mini .foto{height:46px;display:flex;align-items:center;padding-left:12px;background-color:#8a8f99;background-blend-mode:multiply;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}.rivalperfil .mini .foto b{font-stretch:75%;text-transform:uppercase;text-shadow:0 1px 6px #000}
+.rivalperfil .mini>img{width:40px;height:40px}.rivalperfil .mini .num{font-size:22px}.rivalperfil .juntos,.rivalperfil .vazio{padding:0 20px 22px}
+@media (max-width:1100px){.rival{grid-template-columns:100px 1fr 130px repeat(2,90px)}.rival>span:nth-of-type(n+4),.rival>button{display:none}.rivalperfil .mais{grid-template-columns:1fr}}
